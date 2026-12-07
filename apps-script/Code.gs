@@ -10,7 +10,7 @@
  */
 
 const API_VERSION = 1;
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 
 const SHEETS = {
   START: 'Start',
@@ -35,6 +35,7 @@ const LEGACY_SHEETS = {
 };
 
 const TX_HEADERS = ['Trade Date', 'Settle Date', 'Type', 'Ticker', 'Quantity', 'Price', 'Currency', 'Fee', 'FX PLN (auto)', 'Note'];
+const CRYPTO_TX_HEADERS = ['Trade Date', 'Settle Date', 'Type', 'Ticker', 'Quantity', 'Price', 'Currency', 'Fee', 'Fee BTC', 'FX PLN (auto)', 'Note'];
 const TX_FIELDS = {
   tradedate: 'tradeDate', datatransakcji: 'tradeDate',
   settledate: 'settleDate', datarozliczenia: 'settleDate',
@@ -44,12 +45,13 @@ const TX_FIELDS = {
   price: 'price', cena: 'price',
   currency: 'currency', waluta: 'currency',
   fee: 'fee', prowizja: 'fee',
+  feebtc: 'feeBtc', btcfee: 'feeBtc', prowizjabtc: 'feeBtc', feeasset: 'feeBtc', feecrypto: 'feeBtc',
   fxplnauto: 'fxPln', fxpln: 'fxPln', kursplnauto: 'fxPln', kurspln: 'fxPln',
   note: 'note', notatka: 'note'
 };
 const TX_CANONICAL = {
   tradeDate: 'Trade Date', settleDate: 'Settle Date', type: 'Type', ticker: 'Ticker',
-  quantity: 'Quantity', price: 'Price', currency: 'Currency', fee: 'Fee', fxPln: 'FX PLN (auto)', note: 'Note'
+  quantity: 'Quantity', price: 'Price', currency: 'Currency', fee: 'Fee', feeBtc: 'Fee BTC', fxPln: 'FX PLN (auto)', note: 'Note'
 };
 
 const INSTR_HEADERS = ['Ticker', 'Name', 'Category', 'Asset Class', 'Quote Symbol', 'Currency', 'Color'];
@@ -145,6 +147,7 @@ function buildPortfolio_(opts) {
   const instruments = readInstruments_(ss, warnings);
   const transactions = readTransactions_(ss, SHEETS.STOCKS, 'STOCK', tz, warnings)
     .concat(readTransactions_(ss, SHEETS.CRYPTO, 'CRYPTO', tz, warnings));
+  resolveMissingFx_(ss, transactions, warnings);
   const cash = readCash_(ss, warnings);
   const categories = readCategories_(ss);
   const watchlist = readWatchlist_(ss);
@@ -152,7 +155,9 @@ function buildPortfolio_(opts) {
   // Symbols to quote: open positions (net qty > 0) + Watchlist (deduplicated)
   const net = {};
   transactions.forEach(function (t) {
-    net[t.ticker] = (net[t.ticker] || 0) + (t.type === 'BUY' ? t.quantity : -t.quantity);
+    const feeBtc = t.feeBtc || 0;
+    const delta = t.type === 'BUY' ? Math.max(0, t.quantity - feeBtc) : -(t.quantity + feeBtc);
+    net[t.ticker] = (net[t.ticker] || 0) + delta;
   });
   const instrByTicker = {};
   instruments.forEach(function (i) { instrByTicker[i.ticker] = i; });
@@ -294,6 +299,7 @@ function readTransactions_(ss, sheetName, assetClass, tz, warnings) {
       price: price,
       currency: String(r.currency || '').trim().toUpperCase() || null,
       fee: num_(r.fee) || 0,
+      feeBtc: num_(r.feeBtc) || 0,
       fxPln: num_(r.fxPln),
       note: r.note ? String(r.note) : ''
     });
@@ -670,6 +676,198 @@ function fetchYahooEarnings_(symbols) {
 }
 
 // ===========================================================================
+// 3c. HISTORICAL FX RATES (NBP Tabela A — USD/PLN, D-1 business day)
+// ===========================================================================
+
+function parseIsoDate_(s) {
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const p = s.split('-');
+  return new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12, 0, 0));
+}
+
+function formatIsoDate_(d) {
+  return Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd');
+}
+
+function addDaysIso_(iso, deltaDays) {
+  const d = parseIsoDate_(iso);
+  if (!d) return null;
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return formatIsoDate_(d);
+}
+
+function daysBetweenIso_(a, b) {
+  const da = parseIsoDate_(a);
+  const db = parseIsoDate_(b);
+  if (!da || !db) return 9999;
+  return Math.round((db.getTime() - da.getTime()) / 86400000);
+}
+
+function fetchNbpUsdPlnForDates_(dates) {
+  const out = {};
+  const unique = [];
+  const seen = {};
+  dates.forEach(function (d) {
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && !seen[d]) {
+      seen[d] = true;
+      unique.push(d);
+    }
+  });
+  if (!unique.length) return out;
+
+  const cache = CacheService.getScriptCache();
+  const cached = cache.getAll(unique.map(function (d) { return 'fx_usd_' + d; }));
+  const missing = [];
+  unique.forEach(function (d) {
+    const c = cached['fx_usd_' + d];
+    if (c) {
+      const n = parseFloat(c);
+      if (isFinite(n) && n > 0) { out[d] = n; return; }
+    }
+    missing.push(d);
+  });
+  if (!missing.length) return out;
+
+  missing.sort();
+  const todayIso = formatIsoDate_(new Date());
+
+  // Group dates into clusters spanning at most 75 days (so [first-14d .. last-1d] <= 89 days < NBP 93-day limit)
+  const clusters = [];
+  missing.forEach(function (d) {
+    const cur = clusters[clusters.length - 1];
+    if (!cur || daysBetweenIso_(cur.first, d) > 75) {
+      clusters.push({ first: d, last: d });
+    } else {
+      cur.last = d;
+    }
+  });
+
+  const allRates = [];
+  const BATCH = 20;
+  for (let i = 0; i < clusters.length; i += BATCH) {
+    const slice = clusters.slice(i, i + BATCH);
+    const reqs = slice.map(function (c) {
+      const start = addDaysIso_(c.first, -14);
+      let end = addDaysIso_(c.last, -1);
+      if (end > todayIso) end = todayIso;
+      if (start > end) return null;
+      return {
+        url: 'https://api.nbp.pl/api/exchangerates/rates/a/usd/' + start + '/' + end + '/?format=json',
+        muteHttpExceptions: true,
+        headers: { 'Accept': 'application/json', 'User-Agent': 'myMarket portfolio dashboard' }
+      };
+    }).filter(Boolean);
+    if (!reqs.length) continue;
+    let responses = [];
+    try {
+      responses = UrlFetchApp.fetchAll(reqs);
+    } catch (e) {
+      continue;
+    }
+    responses.forEach(function (res) {
+      try {
+        if (res.getResponseCode() !== 200) return;
+        const data = JSON.parse(res.getContentText());
+        const rates = (data && data.rates) || [];
+        rates.forEach(function (r) {
+          if (r && r.effectiveDate && typeof r.mid === 'number' && isFinite(r.mid) && r.mid > 0) {
+            allRates.push({ date: r.effectiveDate, mid: r.mid });
+          }
+        });
+      } catch (e) { /* skip single range */ }
+    });
+  }
+
+  allRates.sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
+  const toCache = {};
+  missing.forEach(function (d) {
+    let best = null;
+    for (let i = allRates.length - 1; i >= 0; i--) {
+      if (allRates[i].date < d) {
+        if (daysBetweenIso_(allRates[i].date, d) <= 21) best = allRates[i].mid;
+        break;
+      }
+    }
+    if (best !== null) {
+      out[d] = round_(best, 4);
+      toCache['fx_usd_' + d] = String(out[d]);
+    }
+  });
+  if (Object.keys(toCache).length) {
+    try { cache.putAll(toCache, 21600); } catch (e) { /* ignore cache write error */ }
+  }
+  return out;
+}
+
+function findHeaderCol_(sh, fieldMap, targetField) {
+  if (!sh || sh.getLastRow() < 1) return -1;
+  const row1 = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  for (let c = 0; c < row1.length; c++) {
+    if (fieldMap[normKey_(row1[c])] === targetField) return c + 1;
+  }
+  return -1;
+}
+
+function resolveMissingFx_(ss, transactions, warnings) {
+  const need = transactions.filter(function (t) {
+    return t.currency === 'PLN' && !(t.fxPln > 0) && (t.tradeDate || t.settleDate);
+  });
+  if (!need.length) return 0;
+
+  const rates = fetchNbpUsdPlnForDates_(need.map(function (t) { return t.tradeDate || t.settleDate; }));
+  const bySheet = {};
+  let updated = 0;
+
+  need.forEach(function (t) {
+    const dt = t.tradeDate || t.settleDate;
+    const rate = rates[dt];
+    if (rate > 0) {
+      t.fxPln = rate;
+      if (!bySheet[t.source]) bySheet[t.source] = [];
+      bySheet[t.source].push({ row: t.row, rate: rate });
+      updated++;
+    } else if (warnings) {
+      warnings.push({
+        level: 'warn',
+        where: t.source + ' — row ' + t.row,
+        message: 'Could not fetch NBP USD/PLN rate for ' + dt + ' — enter FX PLN manually.'
+      });
+    }
+  });
+
+  // Persist fetched NBP rates back to empty FX PLN (auto) cells so future loads are instant
+  Object.keys(bySheet).forEach(function (sheetName) {
+    try {
+      const sh = getSheetAny_(ss, sheetName);
+      const col = findHeaderCol_(sh, TX_FIELDS, 'fxPln');
+      if (col === -1) return;
+      bySheet[sheetName].forEach(function (item) {
+        const cell = sh.getRange(item.row, col);
+        const cur = cell.getValue();
+        if (cur === '' || cur === null) cell.setValue(item.rate);
+      });
+    } catch (e) { /* never block API response if write-back fails */ }
+  });
+
+  return updated;
+}
+
+function updateFxRates() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const tz = ss.getSpreadsheetTimeZone();
+  const ui = SpreadsheetApp.getUi();
+  const warnings = [];
+  const txs = readTransactions_(ss, SHEETS.STOCKS, 'STOCK', tz, warnings)
+    .concat(readTransactions_(ss, SHEETS.CRYPTO, 'CRYPTO', tz, warnings));
+  const count = resolveMissingFx_(ss, txs, warnings);
+  const fxWarns = warnings.filter(function (w) { return w.message.indexOf('NBP') !== -1; });
+  const msg = count > 0
+    ? 'Updated ' + count + ' empty FX PLN (auto) cell' + (count === 1 ? '' : 's') + ' from NBP Tabela A (D-1 business day).'
+    : 'All PLN transactions already have an FX PLN rate.';
+  ui.alert('Update FX rates (NBP)', msg + (fxWarns.length ? '\n\n' + fxWarns.map(function (w) { return '⚠ ' + w.where + ': ' + w.message; }).join('\n') : ''), ui.ButtonSet.OK);
+}
+
+// ===========================================================================
 // 4. MENU & SELECTIVE SHEET MIGRATION / SETUP
 // ===========================================================================
 
@@ -679,6 +877,7 @@ function onOpen() {
     .addItem('1. Setup sheet', 'setupSpreadsheet')
     .addItem('2. Connect app (link + QR)', 'showAppLink')
     .addSeparator()
+    .addItem('Update FX rates (NBP)', 'updateFxRates')
     .addItem('Test quotes', 'testQuotes')
     .addItem('Regenerate token (invalidates old links)', 'regenerateToken')
     .addToUi();
@@ -723,9 +922,18 @@ function setupSpreadsheet() {
 
   setupStartSheet_(ss);
 
-  // 2. Ensure tabs exist, translate legacy headers, append missing columns
+  // 2. Ensure tabs exist, translate legacy headers, append/insert missing columns
   const stocks = ensureSheet_(ss, SHEETS.STOCKS, TX_HEADERS, '#2563EB', changes, TX_FIELDS, TX_CANONICAL);
-  const crypto = ensureSheet_(ss, SHEETS.CRYPTO, TX_HEADERS, '#F7931A', changes, TX_FIELDS, TX_CANONICAL);
+  const existingCrypto = ss.getSheetByName(SHEETS.CRYPTO);
+  if (existingCrypto && existingCrypto.getLastRow() > 0 && findHeaderCol_(existingCrypto, TX_FIELDS, 'feeBtc') === -1) {
+    const feeCol = findHeaderCol_(existingCrypto, TX_FIELDS, 'fee');
+    if (feeCol !== -1) {
+      existingCrypto.insertColumnAfter(feeCol);
+      existingCrypto.getRange(1, feeCol + 1).setValue('Fee BTC');
+      changes.push(SHEETS.CRYPTO + ' — added column: Fee BTC');
+    }
+  }
+  const crypto = ensureSheet_(ss, SHEETS.CRYPTO, CRYPTO_TX_HEADERS, '#F7931A', changes, TX_FIELDS, TX_CANONICAL);
   const watch = ensureSheet_(ss, SHEETS.WATCHLIST, WATCH_HEADERS, '#0EA5E9', changes, WATCH_FIELDS, WATCH_CANONICAL);
   const instr = ensureSheet_(ss, SHEETS.INSTRUMENTS, INSTR_HEADERS, '#10B981', changes, INSTR_FIELDS, INSTR_CANONICAL);
   const cats = ensureSheet_(ss, SHEETS.CATEGORIES, CAT_HEADERS, '#7C3AED', changes, CAT_FIELDS, CAT_CANONICAL);
@@ -901,23 +1109,66 @@ function migrateSettingsKeys_(sh, changes) {
 }
 
 function formatTxSheet_(sh) {
-  sh.getRange('A2:B').setNumberFormat('yyyy-mm-dd');
-  sh.getRange('E2:E').setNumberFormat('General');
-  sh.getRange('F2:F').setNumberFormat('#,##0.00');
-  sh.getRange('H2:H').setNumberFormat('#,##0.00');
-  sh.getRange('I2:I').setNumberFormat('0.0000').setBackground('#F8FAFC');
-  const rules = [
-    { range: 'C2:C', rule: SpreadsheetApp.newDataValidation().requireValueInList(['BUY', 'SELL'], true).setAllowInvalid(false).build() },
-    { range: 'G2:G', rule: SpreadsheetApp.newDataValidation().requireValueInList(['USD', 'PLN', 'EUR'], true).build() },
-    { range: 'A2:B', rule: SpreadsheetApp.newDataValidation().requireDate().build() }
-  ];
-  rules.forEach(function (x) { sh.getRange(x.range).setDataValidation(x.rule); });
-  const instr = sh.getParent().getSheetByName(SHEETS.INSTRUMENTS);
-  if (instr) {
-    sh.getRange('D2:D').setDataValidation(
-      SpreadsheetApp.newDataValidation().requireValueInRange(instr.getRange('A2:A'), true).setAllowInvalid(true).build());
+  const lastCol = sh.getLastColumn();
+  if (lastCol < 1) return;
+  const row1 = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  const cols = {};
+  row1.forEach(function (h, i) {
+    const f = TX_FIELDS[normKey_(h)];
+    if (f && !cols[f]) cols[f] = i + 1;
+  });
+  const colRange = function (c) { return sh.getRange(2, c, Math.max(1, sh.getMaxRows() - 1), 1); };
+  const dateRule = SpreadsheetApp.newDataValidation().requireDate().build();
+
+  if (cols.tradeDate) {
+    colRange(cols.tradeDate).setNumberFormat('yyyy-mm-dd').setDataValidation(dateRule);
+    sh.setColumnWidth(cols.tradeDate, 110);
   }
-  [110, 110, 85, 90, 95, 105, 80, 85, 115, 260].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+  if (cols.settleDate) {
+    colRange(cols.settleDate).setNumberFormat('yyyy-mm-dd').setDataValidation(dateRule);
+    sh.setColumnWidth(cols.settleDate, 110);
+  }
+  if (cols.type) {
+    colRange(cols.type).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(['BUY', 'SELL'], true).setAllowInvalid(false).build());
+    sh.setColumnWidth(cols.type, 85);
+  }
+  const instr = sh.getParent().getSheetByName(SHEETS.INSTRUMENTS);
+  if (cols.ticker) {
+    if (instr) {
+      colRange(cols.ticker).setDataValidation(
+        SpreadsheetApp.newDataValidation().requireValueInRange(instr.getRange('A2:A'), true).setAllowInvalid(true).build());
+    }
+    sh.setColumnWidth(cols.ticker, 90);
+  }
+  if (cols.quantity) {
+    colRange(cols.quantity).setNumberFormat('General');
+    sh.setColumnWidth(cols.quantity, 105);
+  }
+  if (cols.price) {
+    colRange(cols.price).setNumberFormat('#,##0.00');
+    sh.setColumnWidth(cols.price, 105);
+  }
+  if (cols.currency) {
+    colRange(cols.currency).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(['USD', 'PLN', 'EUR'], true).build());
+    sh.setColumnWidth(cols.currency, 80);
+  }
+  if (cols.fee) {
+    colRange(cols.fee).setNumberFormat('#,##0.00');
+    sh.setColumnWidth(cols.fee, 85);
+  }
+  if (cols.feeBtc) {
+    colRange(cols.feeBtc).setNumberFormat('General');
+    sh.setColumnWidth(cols.feeBtc, 100);
+  }
+  if (cols.fxPln) {
+    colRange(cols.fxPln).setNumberFormat('0.0000').setBackground('#F8FAFC');
+    sh.setColumnWidth(cols.fxPln, 115);
+  }
+  if (cols.note) {
+    sh.setColumnWidth(cols.note, 260);
+  }
 }
 
 function formatWatchlistSheet_(sh) {
@@ -967,7 +1218,7 @@ function setupStartSheet_(ss) {
     [''],
     ['TABS'],
     ['• Stocks — stock & ETF trades (BUY / SELL). One trade = one row.'],
-    ['• Crypto — crypto trades (e.g. BTC). Same columns as Stocks, fractional quantities supported.'],
+    ['• Crypto — crypto trades (e.g. BTC). Supports PLN/USD (auto NBP FX), fractional quantities, and optional Fee BTC.'],
     ['• Watchlist — watched tickers (dropdown from Instruments) with Buy ≤ / Sell ≥ price targets and notes.'],
     ['• Instruments — dictionary: Name, Category (dropdown from Categories), Asset Class, optional Quote Symbol & #HEX Color.'],
     ['• Categories — category names and optional #HEX colors for the "By category" view.'],
@@ -1025,7 +1276,7 @@ function insertSampleData_(stocks, crypto, instr, cats, cash) {
     ]);
   }
   if (crypto.getLastRow() < 2) {
-    crypto.getRange(2, 1, 1, 10).setValues([[new Date('2026-01-15T12:00:00'), new Date('2026-01-15T12:00:00'), 'BUY', 'BTC', 0.01, 95000, 'USD', 0, '', 'sample']]);
+    crypto.getRange(2, 1, 1, 11).setValues([[new Date('2026-01-15T12:00:00'), new Date('2026-01-15T12:00:00'), 'BUY', 'BTC', 0.01, 95000, 'USD', 0, '', '', 'sample']]);
   }
   if (cash.getLastRow() < 2) {
     cash.getRange(2, 1, 1, 3).setValues([['USD', 1180, 'Broker cash reserve']]);

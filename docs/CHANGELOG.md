@@ -1,5 +1,18 @@
 # Changelog — myMarket
 
+## [1.6.0] — 2026-12-07
+- **Pełna obsługa BTC — transakcje w PLN (auto NBP) oraz prowizja `Fee BTC`:**
+  - Backend ([apps-script/Code.gs](../apps-script/Code.gs)):
+    - Nowa kolumna `Fee BTC` w zakładce `Crypto` (dodawana selektywnie i niedestrukcyjnie zaraz po `Fee` przez `1. Setup sheet`).
+    - Automatyczne pobieranie historycznych kursów `USD/PLN` z **API NBP (Tabela A, ostatni dzień roboczy przed datą transakcji)** w paczkach 90-dniowych dla wszystkich transakcji w `PLN` z pustym polem `FX PLN (auto)` — działa zarówno w locie przy odświeżaniu aplikacji (z trwałym zapisem do arkusza), jak i na żądanie przez nowe menu `myMarket → Update FX rates (NBP)`. Ręcznie wpisane kursy nigdy nie są nadpisywane.
+    - `formatTxSheet_` dopasowuje formatowanie i walidacje dynamicznie po nazwach nagłówków (obsługa 10 kolumn w `Stocks` i 11 w `Crypto`).
+  - Frontend ([web/js/engine.js](../web/js/engine.js)):
+    - Przeliczanie transakcji w `PLN` na `USD` przez `FX PLN (auto)` (`price / fxPln`, `fee / fxPln`), umożliwiające łączenie historycznych zakupów BTC w PLN z nowymi w USD.
+    - Dokładna obsługa `Fee BTC` dla `BUY` (`netQty = quantity − feeBtc`, pełny koszt gotówkowy) oraz `SELL` (`outQty = quantity + feeBtc`).
+
+## [1.5.1] — 2026-11-27
+- Ukrycie zduplikowanego pustego komunikatu w zakładce `Closed` gdy brak całkowicie zamkniętych pozycji; wielkie litery w etykietach sortowania.
+
 ## [1.5.0] — 2026-11-27
 - **Standaryzacja Arkusza Google na język angielski ([apps-script/Code.gs](../apps-script/Code.gs)):**
   - Nowy standard nazw zakładek (`Stocks`, `Crypto`, `Watchlist`, `Instruments`, `Categories`, `Cash`, `Settings`), angielskich nagłówków, menu `myMarket` oraz wartości (`BUY`/`SELL`, `Stock`/`ETF`/`Crypto`).

@@ -40,7 +40,7 @@
       if (!p) {
         p = {
           ticker: t.ticker, txAssetClass: t.assetClass,
-          qty: 0, cost: 0, realized: 0, fees: 0,
+          qty: 0, cost: 0, realized: 0, fees: 0, feesBtc: 0,
           totalBoughtQty: 0, totalBoughtCost: 0,
           totalSoldQty: 0, totalSoldProceeds: 0,
           buys: 0, sells: 0,
@@ -49,36 +49,61 @@
         map.set(t.ticker, p);
       }
       p.lastDate = t.tradeDate || p.lastDate;
-      p.fees += t.fee || 0;
 
-      if (t.currency && t.currency !== base && !currencyWarned.has(t.ticker)) {
-        currencyWarned.add(t.ticker);
-        warnings.push({ level: 'warn', where: `${t.source} — ${t.ticker}`, message: `Waluta ${t.currency} ≠ ${base}. Wersja 1 liczy wszystko w ${base} — wynik może być niepoprawny.` });
+      const cur = (t.currency || base).toUpperCase();
+      let priceBase = t.price;
+      let feeBase = t.fee || 0;
+      const feeBtc = t.feeBtc || 0;
+
+      if (cur === 'PLN' && base === 'USD') {
+        if (t.fxPln && t.fxPln > 0) {
+          priceBase = t.price / t.fxPln;
+          feeBase = feeBase / t.fxPln;
+        } else {
+          warnings.push({
+            level: 'warn',
+            where: `${t.source} — row ${t.row}`,
+            message: `Missing FX PLN rate for ${t.ticker} (${t.tradeDate || 'no date'}) — run myMarket → Update FX rates (NBP) or enter USD/PLN manually.`
+          });
+        }
+      } else if (cur !== base && !currencyWarned.has(t.ticker + ':' + cur)) {
+        currencyWarned.add(t.ticker + ':' + cur);
+        warnings.push({ level: 'warn', where: `${t.source} — ${t.ticker}`, message: `Currency ${cur} ≠ ${base} is not converted yet — result may be inaccurate.` });
       }
 
+      p.fees += feeBase;
+      p.feesBtc += feeBtc;
+
       if (t.type === 'BUY') {
-        const buyCost = t.quantity * t.price + (t.fee || 0);
-        p.qty += t.quantity;
+        const buyCost = t.quantity * priceBase + feeBase;
+        let netQty = t.quantity - feeBtc;
+        if (netQty < -EPS) {
+          warnings.push({ level: 'warn', where: `${t.source} — row ${t.row}`, message: `Fee BTC (${feeBtc}) exceeds bought quantity (${t.quantity}) for ${t.ticker}.` });
+          netQty = 0;
+        }
+        p.qty += netQty;
         p.cost += buyCost;
-        p.totalBoughtQty += t.quantity;
+        p.totalBoughtQty += netQty;
         p.totalBoughtCost += buyCost;
         p.buys++;
       } else {
-        let q = t.quantity;
-        if (q > p.qty + EPS) {
-          warnings.push({ level: 'warn', where: `${t.source} — wiersz ${t.row}`, message: `Sprzedaż ${t.quantity} ${t.ticker} przekracza posiadaną ilość (${+p.qty.toFixed(8)}). Uwzględniono tylko posiadaną ilość.` });
-          q = p.qty;
+        let outQty = t.quantity + feeBtc;
+        let soldQty = t.quantity;
+        if (outQty > p.qty + EPS) {
+          warnings.push({ level: 'warn', where: `${t.source} — row ${t.row}`, message: `Sale of ${+outQty.toFixed(8)} ${t.ticker} exceeds held quantity (${+p.qty.toFixed(8)}). Clamped to held quantity.` });
+          outQty = p.qty;
+          soldQty = Math.min(t.quantity, outQty);
         }
-        if (p.qty > EPS && q > 0) {
+        if (p.qty > EPS && outQty > 0) {
           const avg = p.cost / p.qty;
-          const proceeds = q * t.price - (t.fee || 0);
-          const r = proceeds - avg * q;
+          const proceeds = soldQty * priceBase - feeBase;
+          const r = proceeds - avg * outQty;
           p.realized += r;
-          p.totalSoldQty += q;
+          p.totalSoldQty += outQty;
           p.totalSoldProceeds += proceeds;
           realizedTotal += r;
-          p.cost -= avg * q;
-          p.qty -= q;
+          p.cost -= avg * outQty;
+          p.qty -= outQty;
         }
         if (p.qty < EPS) { p.qty = 0; p.cost = 0; }
         p.sells++;
@@ -133,7 +158,7 @@
           avgBuyPrice: p.totalBoughtQty > 0 ? p.totalBoughtCost / p.totalBoughtQty : null,
           avgSellPrice: p.totalSoldQty > 0 ? p.totalSoldProceeds / p.totalSoldQty : null,
           buys: p.buys, sells: p.sells,
-          fees: p.fees,
+          fees: p.fees, feesBtc: p.feesBtc,
           firstDate: p.firstDate, lastDate: p.lastDate
         });
         return;
@@ -201,7 +226,7 @@
         pnlPct: totalPnlPct,
         daily, dailyPct,
         buys: p.buys, sells: p.sells,
-        fees: p.fees,
+        fees: p.fees, feesBtc: p.feesBtc,
         firstDate: p.firstDate, lastDate: p.lastDate
       });
     });

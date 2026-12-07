@@ -89,7 +89,7 @@ Jeden broker (bez kolumny konta w v1). **Akcje i krypto są rozdzielone na dwie 
 |---|---|
 | `Start` | Krótka instrukcja obsługi i wdrożenia (po angielsku) |
 | `Stocks` | Transakcje akcji i ETF (`Trade Date`, `Settle Date`, `Type` (`BUY`/`SELL`), `Ticker` z `Instruments`, `Quantity`, `Price`, `Currency`, `Fee`, `FX PLN (auto)`, `Note`) |
-| `Crypto` | Transakcje kryptowalut (np. `BTC`) — te same kolumny co `Stocks`, wsparcie ilości ułamkowych |
+| `Crypto` | Transakcje kryptowalut (np. `BTC`) — jak `Stocks` + opcjonalna kolumna `Fee BTC` (prowizja potrącona w BTC) oraz automatyczne kursy NBP w `FX PLN (auto)` dla transakcji w PLN |
 | `Watchlist` | Obserwowane spółki i krypto: `Ticker` (lista rozwijana z `Instruments`), `Buy ≤`, `Sell ≥`, `Note` (nazwa i kategoria zaciągane automatycznie z `Instruments`) |
 | `Instruments` | Słownik: `Ticker`, `Name`, `Category` (lista rozwijana z `Categories`), `Asset Class` (`Stock`/`ETF`/`Crypto`), `Quote Symbol`, `Currency`, `Color` |
 | `Categories` | Nazwy kategorii i opcjonalne kolory `#HEX` dla widoku `By category` |
@@ -97,15 +97,16 @@ Jeden broker (bez kolumny konta w v1). **Akcje i krypto są rozdzielone na dwie 
 | `Settings` | Nazwa portfela, waluta bazowa, adres frontendu, adres API |
 | `_Quotes` | Ukryta, tworzona automatycznie tylko w razie fallbacku na `GOOGLEFINANCE` |
 
-Kolumny przygotowane pod przyszłe wersje: `Data rozliczenia` i `Kurs PLN (auto)` (PLN / NBP), `Waluta` (rynki spoza USA).
+Kolumna `FX PLN (auto)` dla transakcji w `PLN` uzupełniana jest automatycznie z **API NBP (Tabela A, ostatni dzień roboczy przed datą transakcji)** zarówno przez menu `myMarket → Update FX rates (NBP)`, jak i w locie podczas odświeżania API (z trwałym zapisem do pustych komórek; ręcznie wpisane kursy nie są nadpisywane).
 
 ---
 
 ## 5. Logika obliczeń (`web/js/engine.js`)
 
-- Wszystkie obliczenia w v1 odbywają się w walucie bazowej (`USD`, bez przeliczania różnic kursowych USD/PLN).
-- Transakcje z `Akcje` i `Krypto` sortowane chronologicznie po dacie transakcji.
-- **Metoda kosztu (v1):** średnia ważona; prowizja kupna zwiększa koszt pozycji, prowizja sprzedaży pomniejsza wynik zrealizowany. (FIFO dojdzie razem z PLN.)
+- Wycena portfela odbywa się w walucie bazowej (`USD`). Transakcje wpisane w `PLN` są przeliczane na `USD` z użyciem kolumny `FX PLN (auto)` (`price / fxPln`, `fee / fxPln`).
+- Transakcje z `Stocks` i `Crypto` sortowane chronologicznie po dacie transakcji.
+- **Metoda kosztu (v1):** średnia ważona; prowizja gotówkowa kupna (`Fee`) zwiększa koszt pozycji, prowizja sprzedaży pomniejsza wynik zrealizowany.
+- **Prowizja w BTC (`Fee BTC` w `Crypto`):** przy `BUY` pomniejsza realnie otrzymaną ilość (`netQty = quantity − feeBtc`), zachowując pełny koszt gotówkowy (`quantity × price + fee`), co automatycznie daje dokładną średnią cenę zakupu; przy `SELL` zwiększa ilość opuszczającą portfel (`outQty = quantity + feeBtc`).
 - **Otwarte pozycje (`ilość > 0`):**
   - Wartość = `ilość × kurs bieżący` (regularny lub pre/post zależnie od przełącznika).
   - Wynik otwartej pozycji (`pnl`) obejmuje **wynik niezrealizowany + zrealizowany z częściowych sprzedaży tego samego tickera** (procent `pnlPct` liczony od łącznego kosztu wszystkich zakupów danego tickera; przy braku sprzedaży identyczny z wynikiem niezrealizowanym).
@@ -170,8 +171,9 @@ Kolumny przygotowane pod przyszłe wersje: `Data rozliczenia` i `Kurs PLN (auto)
 | **v1.2.0** | Przełącznik języka `EN / PL` w Ustawieniach (EN domyślny), lokalne formatowanie liczb i dat, dwujęzyczny eksport AI. | Gotowe |
 | **v1.3 — Najbliższe wyniki (Earnings) i dopracowanie UI** | Daty wyników finansowych (Yahoo quote/crumb, cache 6h), symbol `$`, poszerzony środek koła z dwuliniowym `TODAY`, kompaktowa 2-liniowa lista, stały układ karty szczegółów bez skakania, symbole `$` / `₿` na segmentach wykresu. | Gotowe |
 | **v1.4 — Watchlist** | Zakładka `Watchlist` w arkuszu (selektywna migracja bez ruszania danych), przełącznik `Portfolio | Watchlist` z licznikiem trafień, progi `Kup ≤` / `Sprzedaj ≥`, podświetlenie trafień i blisko celu (≤ 5%), karta szczegółów z notatką i earnings, sekcja Watchlist w eksporcie AI. | Gotowe |
-| **v1.5 — PLN i podatki** | Automatyczne pobieranie kursu średniego **NBP (tabela A)** z ostatniego dnia roboczego przed datą rozliczenia do kolumny `Kurs PLN (auto)`; przełącznik waluty **USD / PLN** (z bieżącym kursem `USDPLN=X`); wynik w PLN z różnicami kursowymi; opcja metody kosztu **FIFO** (pod PIT-38). | Następny krok |
-| **v1.6 — Rynki spoza USA i wielowalutowość** | Obsługa spółek w PLN (GPW, np. `CDR.WA`), EUR (np. `SAP.DE`), GBP itp. — przeliczanie walut w locie, gotówka wielowalutowa. | Planowane |
+| **v1.5 — Angielski arkusz + BTC (PLN/NBP + Fee BTC)** | Standaryzacja arkusza na język angielski (niedestrukcyjna migracja), automatyczne historyczne kursy USD/PLN z API NBP (Tabela A, D-1) w `FX PLN (auto)`, przeliczanie transakcji PLN → USD w `engine.js` oraz kolumna `Fee BTC` w zakładce `Crypto`. | Gotowe |
+| **v1.6 — Widok PLN i podatki (PIT-38)** | Przełącznik waluty widoku **USD / PLN** (z bieżącym kursem `USDPLN=X`), wynik w PLN z różnicami kursowymi, opcja metody kosztu **FIFO** pod PIT-38. | Następny krok |
+| **v1.7 — Rynki spoza USA i wielowalutowość** | Obsługa spółek w PLN (GPW, np. `CDR.WA`), EUR (np. `SAP.DE`), GBP itp. — przeliczanie walut w locie, gotówka wielowalutowa. | Planowane |
 | **v2.x — Rozwój** | Wykres wartości portfela w czasie (dzienne snapshoty do zakładki `Historia`), dywidendy, porównanie z benchmarkiem (S&P 500 / Nasdaq), docelowe wagi i rebalancing, tryb ciemny, wiele kont/brokerów, opcjonalne logowanie Google OAuth. | Pomysły |
 
 ---
