@@ -43,7 +43,7 @@
     const allPnl = t.openPnl + t.closedPnl;
     const allPnlPct = allCost > 0 ? (allPnl / allCost) * 100 : null;
     const closedPnlPct = t.closedCost > 0 ? (t.closedPnl / t.closedCost) * 100 : null;
-    const daily = result.positions.filter(p => p.daily !== null).reduce((a, p) => a + p.daily, 0);
+    const daily = t.daily;
     const amt = v => (hide ? '•••' : f.money(v, cur));
     const pnlPair = (val, pct) => (hide ? f.signedPct(pct) : `${f.signedMoney(val, cur)} / ${f.signedPct(pct)}`);
     const L = [];
@@ -66,7 +66,7 @@
       L.push(T('aiClosedPnlLine', { n: result.closed.length, v: pnlPair(t.closedPnl, closedPnlPct) }));
       L.push(T('aiAllPnlLine', { v: pnlPair(allPnl, allPnlPct) }));
     }
-    if (!hide) L.push(T('aiDailyLine', { v: f.signedMoney(daily, cur) }));
+    if (!hide && daily !== null) L.push(T('aiDailyLine', { v: f.signedMoney(daily, cur) }));
     L.push('');
     L.push(T('aiSecOpen'));
     const head = hide
@@ -175,6 +175,7 @@
         proceeds: hide ? undefined : r2(c.proceeds),
         pnl: hide ? undefined : r2(c.pnl),
         pnlPct: r2(c.pnlPct),
+        openedAt: c.firstDate || null,
         closedAt: c.lastDate || null
       })),
       watchlist: result.watchlist && result.watchlist.length ? MM.engine.sortWatchlist(result.watchlist, 'status').map(w => ({

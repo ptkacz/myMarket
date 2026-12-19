@@ -2,7 +2,7 @@
 (function (MM) {
   'use strict';
 
-  const APP_VERSION = '1.6.0';
+  const APP_VERSION = '1.7.0';
   const KEY_PREFS = 'mm.prefs';
   const AUTO_REFRESH_MS = 60_000;
 
@@ -757,6 +757,7 @@
           <span class="truncate sm:text-right tabular-nums">${f.esc(T('lblEarnings'))}: ${earnVal}</span>
         </div>
         <div class="flex items-center justify-between">${extHtml}</div>
+        ${p.priorCycles && p.priorCycles.count > 0 ? `<div class="truncate">${f.esc(T('lblPriorCycles', { n: p.priorCycles.count }))}: <strong class="${f.gainClass(p.priorCycles.pnl)}">${f.signedMoney(p.priorCycles.pnl, cur)}</strong> <span class="text-slate-400">${f.esc(T('lblPriorCyclesHint'))}</span></div>` : ''}
       </div>`;
   }
 

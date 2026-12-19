@@ -16,6 +16,45 @@
   const CASH_COLOR = '#64748B';
   const EPS = 1e-9;
 
+  /** Data sesji (YYYY-MM-DD), z której pochodzi kurs: z backendu albo wyliczona z czasu kursu
+   *  (akcje — strefa giełdy w Nowym Jorku, krypto — UTC). */
+  function sessionDateOf(q, isCrypto) {
+    if (!q) return null;
+    if (typeof q.sessionDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(q.sessionDate)) return q.sessionDate;
+    if (!q.regularTime) return null;
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: isCrypto ? 'UTC' : 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'
+      }).format(new Date(q.regularTime * 1000));
+    } catch (e) { return null; }
+  }
+
+  function hashStr(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return h >>> 0;
+  }
+
+  /** Stałe kolory: kolor z arkusza wygrywa; brakujące dobierane z nazwy (hash),
+   *  z pominięciem kolorów już użytych w arkuszu. Wynik nie zależy od wartości ani kolejności pozycji. */
+  function assignColors(keys, sheetColorOf, takenColors) {
+    const used = new Set((takenColors || []).filter(Boolean));
+    const out = {};
+    const missing = [];
+    keys.forEach(k => { const c = sheetColorOf(k); if (c) out[k] = c; else missing.push(k); });
+    missing.sort().forEach(k => {
+      const start = hashStr(k) % PALETTE.length;
+      let pick = PALETTE[start];
+      for (let i = 0; i < PALETTE.length; i++) {
+        const c = PALETTE[(start + i) % PALETTE.length];
+        if (!used.has(c)) { pick = c; break; }
+      }
+      used.add(pick);
+      out[k] = pick;
+    });
+    return out;
+  }
+
   function compute(payload, opts = {}) {
     const usePrePost = !!opts.usePrePost;
     const base = (payload.portfolio && payload.portfolio.baseCurrency) || 'USD';
@@ -26,10 +65,29 @@
     const catColors = {};
     (payload.categories || []).forEach(c => { if (c.color) catColors[c.name] = c.color; });
 
-    // --- 1. Agregacja transakcji ---
+    // Symbol notowań i data sesji, do której odnosi się kurs (potrzebne do zmiany dziennej)
+    const quotes = payload.quotes || {};
+    const symbolFor = (ticker, assetClass) => {
+      const meta = instr[ticker];
+      const isCrypto = (meta ? meta.assetClass : assetClass) === 'CRYPTO';
+      return (meta && meta.symbol) || (isCrypto ? `${ticker}-USD` : ticker);
+    };
+
+    // --- 1. Agregacja transakcji w cykle ---
+    // Cykl = okres od pierwszego zakupu do zejścia ilości do zera. Pełne zamknięcie
+    // kończy cykl (trafia do „zamkniętych”), kolejny zakup otwiera nowy cykl.
+    // Częściowa sprzedaż nie zamyka cyklu — jej wynik zostaje w otwartej pozycji.
     const txs = (payload.transactions || []).slice().sort((a, b) =>
       String(a.tradeDate || '').localeCompare(String(b.tradeDate || '')) ||
       String(a.source).localeCompare(String(b.source)) || (a.row - b.row));
+
+    const newCycle = () => ({
+      qty: 0, cost: 0, realized: 0, fees: 0, feesBtc: 0,
+      totalBoughtQty: 0, totalBoughtCost: 0,
+      totalSoldQty: 0, totalSoldProceeds: 0,
+      buys: 0, sells: 0,
+      firstDate: null, lastDate: null
+    });
 
     const map = new Map();
     const currencyWarned = new Set();
@@ -38,17 +96,16 @@
     txs.forEach(t => {
       let p = map.get(t.ticker);
       if (!p) {
+        const isCryptoTx = (instr[t.ticker] ? instr[t.ticker].assetClass : t.assetClass) === 'CRYPTO';
+        const q = quotes[symbolFor(t.ticker, t.assetClass)] || null;
         p = {
           ticker: t.ticker, txAssetClass: t.assetClass,
-          qty: 0, cost: 0, realized: 0, fees: 0, feesBtc: 0,
-          totalBoughtQty: 0, totalBoughtCost: 0,
-          totalSoldQty: 0, totalSoldProceeds: 0,
-          buys: 0, sells: 0,
-          firstDate: t.tradeDate, lastDate: t.tradeDate
+          cur: newCycle(), cycles: [],
+          sessionDate: sessionDateOf(q, isCryptoTx),
+          startQty: null, dayBuyCost: 0, daySellProceeds: 0, dayTrades: 0
         };
         map.set(t.ticker, p);
       }
-      p.lastDate = t.tradeDate || p.lastDate;
 
       const cur = (t.currency || base).toUpperCase();
       let priceBase = t.price;
@@ -71,9 +128,11 @@
         warnings.push({ level: 'warn', where: `${t.source} — ${t.ticker}`, message: `Currency ${cur} ≠ ${base} is not converted yet — result may be inaccurate.` });
       }
 
-      p.fees += feeBase;
-      p.feesBtc += feeBtc;
+      // Transakcje z dnia sesji (lub późniejsze) liczą się do zmiany dziennej
+      const isToday = !!(p.sessionDate && t.tradeDate && t.tradeDate >= p.sessionDate);
+      if (isToday && p.startQty === null) p.startQty = p.cur.qty;
 
+      let c = p.cur;
       if (t.type === 'BUY') {
         const buyCost = t.quantity * priceBase + feeBase;
         let netQty = t.quantity - feeBtc;
@@ -81,37 +140,53 @@
           warnings.push({ level: 'warn', where: `${t.source} — row ${t.row}`, message: `Fee BTC (${feeBtc}) exceeds bought quantity (${t.quantity}) for ${t.ticker}.` });
           netQty = 0;
         }
-        p.qty += netQty;
-        p.cost += buyCost;
-        p.totalBoughtQty += netQty;
-        p.totalBoughtCost += buyCost;
-        p.buys++;
+        if (!c.firstDate) c.firstDate = t.tradeDate || null;
+        c.lastDate = t.tradeDate || c.lastDate;
+        c.fees += feeBase;
+        c.feesBtc += feeBtc;
+        c.qty += netQty;
+        c.cost += buyCost;
+        c.totalBoughtQty += netQty;
+        c.totalBoughtCost += buyCost;
+        c.buys++;
+        if (isToday) { p.dayBuyCost += t.quantity * priceBase; p.dayTrades++; }
       } else {
+        if (c.qty <= EPS) {
+          warnings.push({ level: 'warn', where: `${t.source} — row ${t.row}`, message: `Sale of ${t.quantity} ${t.ticker} with no open position — row ignored.` });
+          return;
+        }
         let outQty = t.quantity + feeBtc;
         let soldQty = t.quantity;
-        if (outQty > p.qty + EPS) {
-          warnings.push({ level: 'warn', where: `${t.source} — row ${t.row}`, message: `Sale of ${+outQty.toFixed(8)} ${t.ticker} exceeds held quantity (${+p.qty.toFixed(8)}). Clamped to held quantity.` });
-          outQty = p.qty;
+        if (outQty > c.qty + EPS) {
+          warnings.push({ level: 'warn', where: `${t.source} — row ${t.row}`, message: `Sale of ${+outQty.toFixed(8)} ${t.ticker} exceeds held quantity (${+c.qty.toFixed(8)}). Clamped to held quantity.` });
+          outQty = c.qty;
           soldQty = Math.min(t.quantity, outQty);
         }
-        if (p.qty > EPS && outQty > 0) {
-          const avg = p.cost / p.qty;
-          const proceeds = soldQty * priceBase - feeBase;
-          const r = proceeds - avg * outQty;
-          p.realized += r;
-          p.totalSoldQty += outQty;
-          p.totalSoldProceeds += proceeds;
-          realizedTotal += r;
-          p.cost -= avg * outQty;
-          p.qty -= outQty;
+        const avg = c.cost / c.qty;
+        const proceeds = soldQty * priceBase - feeBase;
+        const r = proceeds - avg * outQty;
+        c.lastDate = t.tradeDate || c.lastDate;
+        c.fees += feeBase;
+        c.feesBtc += feeBtc;
+        c.realized += r;
+        c.totalSoldQty += outQty;
+        c.totalSoldProceeds += proceeds;
+        c.cost -= avg * outQty;
+        c.qty -= outQty;
+        c.sells++;
+        realizedTotal += r;
+        if (isToday) { p.daySellProceeds += soldQty * priceBase; p.dayTrades++; }
+
+        if (c.qty < EPS) {
+          // Pełne zamknięcie — koniec cyklu
+          c.qty = 0; c.cost = 0;
+          p.cycles.push(c);
+          p.cur = newCycle();
         }
-        if (p.qty < EPS) { p.qty = 0; p.cost = 0; }
-        p.sells++;
       }
     });
 
-    // --- 2. Wycena otwartych i budowa zamkniętych pozycji ---
-    const quotes = payload.quotes || {};
+    // --- 2. Wycena otwartych i budowa zamkniętych cykli ---
     const earningsMap = payload.earnings || {};
     const todayMid = new Date();
     todayMid.setHours(0, 0, 0, 0);
@@ -123,17 +198,24 @@
       if (daysUntil < 0) return null;
       return { date: raw.date, estimate: !!raw.estimate, daysUntil, source: raw.source || null };
     };
+
+    // Kolory: kolor z arkusza zawsze wygrywa; brakujące dobierane deterministycznie
+    // z tickera (stałe niezależnie od kolejności i wartości pozycji).
+    const tickerColors = assignColors(Array.from(map.keys()), t => instr[t] && instr[t].color, Object.values(instr).map(i => i.color));
+
+    // Zmiana dzienna całego tickera (wszystkie cykle):
+    // wartość teraz − wartość na wczorajszym zamknięciu − dzisiejsze zakupy + dzisiejsze sprzedaże
+    const dailyOf = (p, q, price, priceSource) => {
+      const prevClose = q && MM.fmt.isNum(q.previousClose) ? q.previousClose : null;
+      if (prevClose === null || priceSource === 'none' || !MM.fmt.isNum(price)) return { daily: null, dailyBase: null };
+      const startQty = p.startQty === null ? p.cur.qty : p.startQty;
+      const startValue = startQty * prevClose;
+      const daily = p.cur.qty * price - startValue - p.dayBuyCost + p.daySellProceeds;
+      return { daily, dailyBase: startValue + p.dayBuyCost };
+    };
+
     const positions = [];
     const closed = [];
-    const usedColors = new Set(Object.values(instr).map(i => i.color).filter(Boolean));
-    let paletteIdx = 0;
-    const nextColor = () => {
-      for (let k = 0; k < PALETTE.length; k++) {
-        const c = PALETTE[(paletteIdx + k) % PALETTE.length];
-        if (!usedColors.has(c)) { paletteIdx += k + 1; usedColors.add(c); return c; }
-      }
-      return PALETTE[(paletteIdx++) % PALETTE.length];
-    };
 
     map.forEach(p => {
       const meta = instr[p.ticker];
@@ -141,35 +223,50 @@
       const isCrypto = assetClass === 'CRYPTO';
       const T = (k, v) => (MM.i18n ? MM.i18n.t(k, v) : k);
       const category = (meta && meta.category) || (isCrypto ? T('cryptoCategory') : T('uncategorized'));
+      const name = meta ? meta.name : p.ticker;
+      const color = tickerColors[p.ticker];
+      const symbol = symbolFor(p.ticker, p.txAssetClass);
+      const q = quotes[symbol] || null;
 
-      if (p.qty <= EPS) {
+      p.cycles.forEach((c, idx) => {
         closed.push({
           ticker: p.ticker,
-          name: meta ? meta.name : p.ticker,
-          category, assetClass, isCrypto,
-          color: (meta && meta.color) || null,
-          cost: p.totalBoughtCost,
-          proceeds: p.totalSoldProceeds,
-          pnl: p.realized,
-          realized: p.realized,
-          pnlPct: p.totalBoughtCost > 0 ? (p.realized / p.totalBoughtCost) * 100 : null,
-          totalBoughtQty: p.totalBoughtQty,
-          totalSoldQty: p.totalSoldQty,
-          avgBuyPrice: p.totalBoughtQty > 0 ? p.totalBoughtCost / p.totalBoughtQty : null,
-          avgSellPrice: p.totalSoldQty > 0 ? p.totalSoldProceeds / p.totalSoldQty : null,
-          buys: p.buys, sells: p.sells,
-          fees: p.fees, feesBtc: p.feesBtc,
-          firstDate: p.firstDate, lastDate: p.lastDate
+          cycle: idx + 1,
+          cycleCount: p.cycles.length,
+          name, category, assetClass, isCrypto, color,
+          cost: c.totalBoughtCost,
+          proceeds: c.totalSoldProceeds,
+          pnl: c.realized,
+          realized: c.realized,
+          pnlPct: c.totalBoughtCost > 0 ? (c.realized / c.totalBoughtCost) * 100 : null,
+          totalBoughtQty: c.totalBoughtQty,
+          totalSoldQty: c.totalSoldQty,
+          avgBuyPrice: c.totalBoughtQty > 0 ? c.totalBoughtCost / c.totalBoughtQty : null,
+          avgSellPrice: c.totalSoldQty > 0 ? c.totalSoldProceeds / c.totalSoldQty : null,
+          buys: c.buys, sells: c.sells,
+          fees: c.fees, feesBtc: c.feesBtc,
+          firstDate: c.firstDate, lastDate: c.lastDate,
+          daily: null, dailyBase: null
         });
+      });
+
+      const c = p.cur;
+      if (c.qty <= EPS) {
+        // Ticker całkowicie zamknięty — jeśli zamknięto go dziś, dzisiejszy wynik
+        // przypisujemy ostatniemu cyklowi (żeby nie zniknął z „Dziś”).
+        if (p.dayTrades > 0 && q) {
+          const price = MM.fmt.isNum(q.regular) ? q.regular : null;
+          const d = dailyOf(p, q, price, price === null ? 'none' : 'regular');
+          const last = closed[closed.length - 1];
+          if (last && last.ticker === p.ticker) { last.daily = d.daily; last.dailyBase = d.dailyBase; }
+        }
         return;
       }
 
       if (!meta) {
         warnings.push({ level: 'info', where: 'Instrumenty', message: `Brak ${p.ticker} w zakładce „Instrumenty” — użyto domyślnej nazwy i kategorii.` });
       }
-      const symbol = (meta && meta.symbol) || (isCrypto ? `${p.ticker}-USD` : p.ticker);
-      const q = quotes[symbol] || null;
-      const avgCost = p.cost / p.qty;
+      const avgCost = c.cost / c.qty;
 
       let price = null, priceSource = 'none', priceTime = null;
       if (q && MM.fmt.isNum(q.regular)) {
@@ -189,26 +286,25 @@
         warnings.push({ level: 'warn', where: p.ticker, message: `Brak aktualnego kursu ${symbol} — wartość liczona po średniej cenie zakupu.` });
       }
 
-      const value = p.qty * price;
-      const unrealizedPnl = value - p.cost;
-      const unrealizedPct = p.cost > 0 ? (unrealizedPnl / p.cost) * 100 : null;
-      const hasPartialSales = p.sells > 0 && p.totalSoldQty > EPS;
-      const totalPnl = unrealizedPnl + p.realized;
-      const totalCost = p.totalBoughtCost > 0 ? p.totalBoughtCost : p.cost;
+      const value = c.qty * price;
+      const unrealizedPnl = value - c.cost;
+      const unrealizedPct = c.cost > 0 ? (unrealizedPnl / c.cost) * 100 : null;
+      const hasPartialSales = c.sells > 0 && c.totalSoldQty > EPS;
+      const totalPnl = unrealizedPnl + c.realized;
+      const totalCost = c.totalBoughtCost > 0 ? c.totalBoughtCost : c.cost;
       const totalPnlPct = totalCost > 0 ? (totalPnl / totalCost) * 100 : null;
 
       const prevClose = q && MM.fmt.isNum(q.previousClose) ? q.previousClose : null;
-      const daily = prevClose !== null && priceSource !== 'none' ? p.qty * (price - prevClose) : null;
-      const dailyPct = prevClose ? (price / prevClose - 1) * 100 : null;
+      const { daily, dailyBase } = dailyOf(p, q, price, priceSource);
+      // Procent dzienny = ruch samego kursu (niezależny od Twoich transakcji)
+      const dailyPct = prevClose && priceSource !== 'none' ? (price / prevClose - 1) * 100 : null;
 
       positions.push({
         ticker: p.ticker,
-        name: meta ? meta.name : p.ticker,
-        category, assetClass, isCrypto, symbol,
-        color: (meta && meta.color) || null,
-        quantity: p.qty,
+        name, category, assetClass, isCrypto, symbol, color,
+        quantity: c.qty,
         avgCost,
-        cost: p.cost,
+        cost: c.cost,
         totalCost,
         price, priceSource, priceTime,
         regularPrice: q ? q.regular : null,
@@ -218,23 +314,25 @@
         marketState: q ? q.marketState : null,
         value,
         unrealizedPnl, unrealizedPct,
-        realized: p.realized,
+        realized: c.realized,
         hasPartialSales,
-        totalSoldQty: p.totalSoldQty,
-        totalSoldProceeds: p.totalSoldProceeds,
+        totalSoldQty: c.totalSoldQty,
+        totalSoldProceeds: c.totalSoldProceeds,
         pnl: totalPnl,
         pnlPct: totalPnlPct,
-        daily, dailyPct,
-        buys: p.buys, sells: p.sells,
-        fees: p.fees, feesBtc: p.feesBtc,
-        firstDate: p.firstDate, lastDate: p.lastDate
+        daily, dailyBase, dailyPct,
+        buys: c.buys, sells: c.sells,
+        fees: c.fees, feesBtc: c.feesBtc,
+        firstDate: c.firstDate, lastDate: c.lastDate,
+        priorCycles: {
+          count: p.cycles.length,
+          pnl: p.cycles.reduce((s, x) => s + x.realized, 0)
+        }
       });
     });
 
     positions.sort((a, b) => b.value - a.value);
-    positions.forEach(p => { if (!p.color) p.color = nextColor(); });
     closed.sort((a, b) => String(b.lastDate || '').localeCompare(String(a.lastDate || '')) || b.pnl - a.pnl);
-    closed.forEach(c => { if (!c.color) c.color = nextColor(); });
 
     // --- 3. Gotówka ---
     const cashEntries = [];
@@ -346,6 +444,7 @@
       positions, closed, watchlist, watchlistHits, watchlistAnyExtended,
       cash: { value: cashValue, entries: cashEntries, color: CASH_COLOR },
       catColors,
+      categoryColor: name => catColors[name] || PALETTE[hashStr(String(name)) % PALETTE.length],
       totals: {
         stocksValue: sum(stocks, p => p.value),
         cryptoValue: sum(crypto, p => p.value),
@@ -358,7 +457,10 @@
         closedCost: sum(closed, c => c.cost),
         closedProceeds: sum(closed, c => c.proceeds),
         closedPnl: sum(closed, c => c.pnl),
-        realized: realizedTotal
+        realized: realizedTotal,
+        daily: positions.some(p => p.daily !== null) || closed.some(c => c.daily !== null)
+          ? sum(positions, p => p.daily) + sum(closed, c => c.daily)
+          : null
       },
       hasCrypto: crypto.length > 0 || closedCrypto.length > 0,
       hasStocks: stocks.length > 0,
@@ -392,6 +494,19 @@
     return items.sort(by);
   }
 
+  /** Krótki okres cyklu, np. „Jan–Feb 2025” albo „Nov 2025 – Feb 2026” */
+  function periodLabel(c) {
+    const f = MM.fmt;
+    const a = c.firstDate && f.monthYear ? f.monthYear(c.firstDate) : null;
+    const b = c.lastDate && f.monthYear ? f.monthYear(c.lastDate) : null;
+    if (!a && !b) return '';
+    if (!a || !b || a === b) return a || b;
+    if (c.firstDate.slice(0, 4) === c.lastDate.slice(0, 4)) {
+      return `${f.monthShort(c.firstDate)}–${f.monthShort(c.lastDate)} ${c.lastDate.slice(0, 4)}`;
+    }
+    return `${a} – ${b}`;
+  }
+
   function view(result, st) {
     const scope = st.scope || 'open'; // 'open' | 'all' | 'closed'
     const pos = result.positions.filter(p => st.includeCrypto || !p.isCrypto);
@@ -414,9 +529,9 @@
         if (!g) {
           g = {
             kind: 'category', id: 'CAT:' + p.category, label: p.category,
-            color: result.catColors[p.category] || p.color,
+            color: result.categoryColor(p.category),
             value: 0, cost: 0, totalCost: 0, unrealizedPnl: 0, realized: 0,
-            hasPartialSales: false, pnl: 0, daily: 0, hasDaily: false, positions: []
+            hasPartialSales: false, pnl: 0, daily: 0, dailyBase: 0, hasDaily: false, positions: []
           };
           groups.set(p.category, g);
         }
@@ -424,7 +539,7 @@
         g.unrealizedPnl += p.unrealizedPnl; g.realized += p.realized;
         if (p.hasPartialSales) g.hasPartialSales = true;
         g.pnl += p.pnl;
-        if (p.daily !== null) { g.daily += p.daily; g.hasDaily = true; }
+        if (p.daily !== null) { g.daily += p.daily; g.dailyBase += p.dailyBase || 0; g.hasDaily = true; }
         g.positions.push(p);
       });
       items = Array.from(groups.values()).map(g => ({
@@ -432,7 +547,7 @@
         subtitle: g.positions.map(p => p.ticker).join(', '),
         pnlPct: g.totalCost > 0 ? (g.pnl / g.totalCost) * 100 : null,
         daily: g.hasDaily ? g.daily : null,
-        dailyPct: g.hasDaily && g.value - g.daily > 0 ? (g.daily / (g.value - g.daily)) * 100 : null
+        dailyPct: g.hasDaily && g.dailyBase > 0 ? (g.daily / g.dailyBase) * 100 : null
       }));
     }
 
@@ -457,7 +572,8 @@
     let closedItems;
     if (st.mode === 'stocks') {
       closedItems = closedPos.map(c => ({
-        kind: 'closed-position', id: 'CLOSED:' + c.ticker, label: c.ticker, subtitle: c.name, color: c.color,
+        kind: 'closed-position', id: `CLOSED:${c.ticker}:${c.cycle}`, label: c.ticker,
+        subtitle: periodLabel(c) ? `${periodLabel(c)} · ${c.name}` : c.name, color: c.color,
         value: null, sharePct: null,
         cost: c.cost, proceeds: c.proceeds, pnl: c.pnl, pnlPct: c.pnlPct,
         daily: null, dailyPct: null,
@@ -470,7 +586,7 @@
         if (!g) {
           g = {
             kind: 'closed-category', id: 'CLOSED_CAT:' + c.category, label: c.category,
-            color: result.catColors[c.category] || c.color,
+            color: result.categoryColor(c.category),
             value: null, sharePct: null,
             cost: 0, proceeds: 0, pnl: 0, daily: null, dailyPct: null,
             positions: []
@@ -509,9 +625,11 @@
     const allPnl = openPnl + closedPnl;
     const allPnlPct = allCost > 0 ? (allPnl / allCost) * 100 : null;
 
-    const dailyItems = pos.filter(p => p.daily !== null);
-    const daily = dailyItems.length ? sum(dailyItems, p => p.daily) : null;
-    const dailyPct = daily !== null && openValue - daily > 0 ? (daily / (openValue - daily)) * 100 : null;
+    // Dziś: otwarte pozycje + pozycje zamknięte dzisiaj
+    const dailyItems = pos.filter(p => p.daily !== null).concat(closedPos.filter(c => c.daily !== null));
+    const daily = dailyItems.length ? sum(dailyItems, x => x.daily) : null;
+    const dailyBase = sum(dailyItems, x => x.dailyBase);
+    const dailyPct = daily !== null && dailyBase > 0 ? (daily / dailyBase) * 100 : null;
 
     let eyebrow = result.hasStocks ? T('eyebrowStocks') : T('eyebrowAssets');
     if (st.includeCrypto && pos.some(p => p.isCrypto) && pos.some(p => !p.isCrypto)) eyebrow = T('eyebrowStocksCrypto');
@@ -553,5 +671,5 @@
     return list.slice().sort(by);
   }
 
-  MM.engine = { compute, view, sortWatchlist, PALETTE };
+  MM.engine = { compute, view, sortWatchlist, periodLabel, sessionDateOf, assignColors, PALETTE };
 })(window.MM = window.MM || {});

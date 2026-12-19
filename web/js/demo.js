@@ -39,6 +39,8 @@
         { ticker: 'INTC', name: 'Intel Corporation', category: 'Półprzewodniki i sprzęt AI', assetClass: 'STOCK', symbol: null, currency: 'USD', color: '#0EA5E9', active: true }
       ],
       transactions: [
+        tx('Akcje', 14, 'STOCK', '2025-05-12', 'BUY', 'META', 4, 590.00),
+        tx('Akcje', 15, 'STOCK', '2025-08-04', 'SELL', 'META', 4, 690.00, 'zamknięcie pierwszego cyklu'),
         tx('Akcje', 2, 'STOCK', '2026-02-10', 'BUY', 'META', 7, 549.95),
         tx('Akcje', 3, 'STOCK', '2026-09-12', 'SELL', 'META', 2, 590.00, 'częściowa realizacja zysku'),
         tx('Akcje', 4, 'STOCK', '2026-03-04', 'BUY', 'NVDA', 10, 180.10),

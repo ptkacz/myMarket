@@ -1,0 +1,205 @@
+import { describe, it, expect } from 'vitest';
+import { loadMM, tx, quote, payload } from './load.js';
+
+const MM = loadMM();
+const compute = (p, opts) => MM.engine.compute(payload(p), opts);
+const viewOf = (r, st = {}) => MM.engine.view(r, { mode: 'stocks', scope: 'open', includeCash: false, includeCrypto: true, sort: 'value', ...st });
+
+describe('cykle pozycji', () => {
+  it('częściowa sprzedaż nie zamyka pozycji, a jej wynik zostaje w otwartej pozycji', () => {
+    const r = compute({
+      transactions: [tx('2026-01-02', 'BUY', 'AAA', 10, 100), tx('2026-02-02', 'SELL', 'AAA', 4, 150)],
+      quotes: { AAA: quote(120, 120) }
+    });
+    expect(r.closed).toHaveLength(0);
+    const p = r.positions[0];
+    expect(p.quantity).toBe(6);
+    expect(p.avgCost).toBeCloseTo(100);
+    expect(p.realized).toBeCloseTo(200);        // 4 × (150 − 100)
+    expect(p.unrealizedPnl).toBeCloseTo(120);   // 6 × (120 − 100)
+    expect(p.pnl).toBeCloseTo(320);
+    expect(p.pnlPct).toBeCloseTo(32);           // 320 / 1000
+    expect(p.priorCycles.count).toBe(0);
+  });
+
+  it('pełne zamknięcie i ponowny zakup tworzą osobne cykle', () => {
+    const r = compute({
+      transactions: [
+        tx('2025-01-02', 'BUY', 'AAA', 10, 100),
+        tx('2025-02-03', 'SELL', 'AAA', 10, 200),
+        tx('2026-01-05', 'BUY', 'AAA', 10, 100)
+      ],
+      quotes: { AAA: quote(100, 100) }
+    });
+    expect(r.closed).toHaveLength(1);
+    expect(r.closed[0]).toMatchObject({ ticker: 'AAA', cycle: 1, firstDate: '2025-01-02', lastDate: '2025-02-03' });
+    expect(r.closed[0].pnl).toBeCloseTo(1000);
+    expect(r.closed[0].pnlPct).toBeCloseTo(100);
+
+    const p = r.positions[0];
+    expect(p.pnl).toBeCloseTo(0);
+    expect(p.pnlPct).toBeCloseTo(0);
+    expect(p.firstDate).toBe('2026-01-05');
+    expect(p.priorCycles).toEqual({ count: 1, pnl: 1000 });
+    expect(r.totals.closedPnl).toBeCloseTo(1000);
+    expect(r.totals.openPnl).toBeCloseTo(0);
+  });
+
+  it('dwa zamknięte cykle tej samej spółki mają unikalne identyfikatory i okresy', () => {
+    const r = compute({
+      transactions: [
+        tx('2025-01-02', 'BUY', 'AAA', 1, 100), tx('2025-02-03', 'SELL', 'AAA', 1, 110),
+        tx('2025-06-02', 'BUY', 'AAA', 1, 100), tx('2025-07-03', 'SELL', 'AAA', 1, 90)
+      ]
+    });
+    expect(r.closed.map(c => c.pnl)).toEqual([-10, 10]); // najnowszy pierwszy
+    const v = viewOf(r, { scope: 'closed' });
+    const ids = v.closedItems.map(i => i.id);
+    expect(new Set(ids).size).toBe(2);
+    expect(v.closedItems.map(i => i.subtitle)).toEqual(['Jan–Feb 2025 · AAA', 'Jun–Jul 2025 · AAA']); // sort wg wyniku
+    expect(v.summary.closedPnl).toBeCloseTo(0);
+  });
+
+  it('okres cyklu przez przełom roku pokazuje oba lata', () => {
+    const r = compute({ transactions: [tx('2025-11-03', 'BUY', 'AAA', 1, 100), tx('2026-02-02', 'SELL', 'AAA', 1, 110)] });
+    expect(MM.engine.periodLabel(r.closed[0])).toBe('Nov 2025 – Feb 2026');
+  });
+
+  it('sprzedaż bez otwartej pozycji jest ignorowana z ostrzeżeniem', () => {
+    const r = compute({ transactions: [tx('2025-01-02', 'SELL', 'AAA', 1, 100)] });
+    expect(r.closed).toHaveLength(0);
+    expect(r.positions).toHaveLength(0);
+    expect(r.warnings.some(w => /no open position/.test(w.message))).toBe(true);
+  });
+
+  it('sprzedaż większa niż stan jest przycinana do posiadanej ilości', () => {
+    const r = compute({ transactions: [tx('2025-01-02', 'BUY', 'AAA', 5, 100), tx('2025-01-03', 'SELL', 'AAA', 8, 120)] });
+    expect(r.closed).toHaveLength(1);
+    expect(r.closed[0].pnl).toBeCloseTo(100); // 5 × (120 − 100)
+  });
+});
+
+describe('zmiana dzienna', () => {
+  it('pozycja trzymana od wczoraj: ilość × (kurs − wczorajsze zamknięcie)', () => {
+    const r = compute({ transactions: [tx('2026-12-01', 'BUY', 'X', 10, 90)], quotes: { X: quote(110, 100) } });
+    expect(r.positions[0].daily).toBeCloseTo(100);
+    expect(r.positions[0].dailyPct).toBeCloseTo(10);
+  });
+
+  it('zakup dzisiaj: zysk liczony od ceny zakupu, nie od wczorajszego zamknięcia', () => {
+    const r = compute({ transactions: [tx('2026-12-18', 'BUY', 'X', 10, 110)], quotes: { X: quote(110, 100) } });
+    expect(r.positions[0].daily).toBeCloseTo(0);
+    expect(r.positions[0].dailyPct).toBeCloseTo(10); // ruch samego kursu bez zmian
+  });
+
+  it('częściowa sprzedaż dzisiaj: sprzedane po cenie sprzedaży, reszta po kursie', () => {
+    const r = compute({
+      transactions: [tx('2026-11-02', 'BUY', 'X', 10, 80), tx('2026-12-18', 'SELL', 'X', 5, 105)],
+      quotes: { X: quote(103, 100) }
+    });
+    expect(r.positions[0].daily).toBeCloseTo(40); // 5 × 5 + 5 × 3
+    const v = viewOf(r);
+    expect(v.summary.daily).toBeCloseTo(40);
+    expect(v.summary.dailyPct).toBeCloseTo(4); // 40 / 1000
+  });
+
+  it('pozycja zamknięta dzisiaj nadal liczy się do „Dziś”', () => {
+    const r = compute({
+      transactions: [
+        tx('2026-11-02', 'BUY', 'X', 10, 80), tx('2026-12-18', 'SELL', 'X', 10, 95),
+        tx('2026-11-02', 'BUY', 'Y', 1, 50)
+      ],
+      quotes: { X: quote(97, 100), Y: quote(55, 50) }
+    });
+    expect(r.positions.map(p => p.ticker)).toEqual(['Y']);
+    expect(r.closed[0].daily).toBeCloseTo(-50); // 10 × (95 − 100)
+    const v = viewOf(r);
+    expect(v.summary.daily).toBeCloseTo(-45);  // −50 + 5
+    expect(r.totals.daily).toBeCloseTo(-45);
+  });
+
+  it('transakcje po dniu sesji (np. weekend, pre-market) też liczą się jako dzisiejsze', () => {
+    const r = compute({ transactions: [tx('2026-12-19', 'BUY', 'X', 10, 101)], quotes: { X: quote(101, 100) } });
+    expect(r.positions[0].daily).toBeCloseTo(0);
+  });
+
+  it('brak daty sesji w kursie — wyliczana z czasu kursu w strefie Nowego Jorku', () => {
+    const q = quote(110, 100, { sessionDate: undefined, regularTime: Date.UTC(2026, 11, 18, 21, 0) / 1000 });
+    expect(MM.engine.sessionDateOf(q, false)).toBe('2026-12-18');
+    const r = compute({ transactions: [tx('2026-12-18', 'BUY', 'X', 10, 110)], quotes: { X: q } });
+    expect(r.positions[0].daily).toBeCloseTo(0);
+  });
+
+  it('kategoria: procent dzienny liczony od kapitału na początku dnia + dzisiejszych zakupów', () => {
+    const r = compute({
+      transactions: [tx('2026-11-02', 'BUY', 'A', 10, 100), tx('2026-12-18', 'BUY', 'B', 10, 50)],
+      quotes: { A: quote(110, 100), B: quote(55, 52) },
+      instruments: [
+        { ticker: 'A', name: 'A', category: 'Tech', assetClass: 'STOCK', color: '#111111' },
+        { ticker: 'B', name: 'B', category: 'Tech', assetClass: 'STOCK', color: '#222222' }
+      ]
+    });
+    const cat = viewOf(r, { mode: 'categories' }).items[0];
+    expect(cat.daily).toBeCloseTo(150);           // 100 + 10 × (55 − 50)
+    expect(cat.dailyPct).toBeCloseTo(10);         // 150 / (1000 + 500)
+  });
+});
+
+describe('Fee BTC i PLN', () => {
+  it('Fee BTC przy zakupie zmniejsza ilość, ale nie koszt', () => {
+    const r = compute({
+      transactions: [tx('2026-01-02', 'BUY', 'BTC', 0.01, 100000, { assetClass: 'CRYPTO', feeBtc: 0.0001 })],
+      quotes: { 'BTC-USD': quote(100000, 100000, { sessionDate: '2026-12-18' }) }
+    });
+    const p = r.positions[0];
+    expect(p.quantity).toBeCloseTo(0.0099);
+    expect(p.cost).toBeCloseTo(1000);
+    expect(p.avgCost).toBeCloseTo(1000 / 0.0099);
+  });
+
+  it('transakcja w PLN przeliczana kursem FX PLN', () => {
+    const r = compute({
+      transactions: [tx('2026-01-02', 'BUY', 'BTC', 0.01, 400000, { assetClass: 'CRYPTO', currency: 'PLN', fxPln: 4 })],
+      quotes: { 'BTC-USD': quote(100000, 100000) }
+    });
+    expect(r.positions[0].cost).toBeCloseTo(1000);
+  });
+});
+
+describe('kolory', () => {
+  const mk = (pa, pb) => compute({
+    transactions: [tx('2025-01-02', 'BUY', 'A', 1, 100), tx('2025-01-02', 'BUY', 'B', 1, 100)],
+    quotes: { A: quote(pa, pa), B: quote(pb, pb) }
+  });
+  const colors = r => Object.fromEntries(r.positions.map(p => [p.ticker, p.color]));
+
+  it('kolor nie zmienia się, gdy spółki zamieniają się miejscami', () => {
+    expect(colors(mk(200, 100))).toEqual(colors(mk(100, 200)));
+  });
+
+  it('kolor z arkusza zawsze wygrywa, a dobrany kolor go nie dubluje', () => {
+    const base = mk(100, 100);
+    const taken = colors(base).A;
+    const r = compute({
+      transactions: [tx('2025-01-02', 'BUY', 'A', 1, 100), tx('2025-01-02', 'BUY', 'B', 1, 100)],
+      quotes: { A: quote(100, 100), B: quote(100, 100) },
+      instruments: [{ ticker: 'B', name: 'B', category: null, assetClass: 'STOCK', color: taken }]
+    });
+    expect(colors(r).B).toBe(taken);
+    expect(colors(r).A).not.toBe(taken);
+  });
+
+  it('zamknięty cykl ma ten sam kolor co spółka', () => {
+    const r = compute({
+      transactions: [tx('2025-01-02', 'BUY', 'A', 1, 100), tx('2025-01-03', 'SELL', 'A', 1, 100), tx('2025-02-02', 'BUY', 'A', 1, 100)],
+      quotes: { A: quote(100, 100) }
+    });
+    expect(r.closed[0].color).toBe(r.positions[0].color);
+  });
+
+  it('kategoria bez koloru dostaje stały kolor z nazwy', () => {
+    const r = mk(100, 100);
+    expect(r.categoryColor('Tech')).toBe(r.categoryColor('Tech'));
+    expect(MM.engine.PALETTE).toContain(r.categoryColor('Tech'));
+  });
+});

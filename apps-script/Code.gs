@@ -10,7 +10,7 @@
  */
 
 const API_VERSION = 1;
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 
 const SHEETS = {
   START: 'Start',
@@ -106,6 +106,10 @@ const LEGACY_SETTING_KEYS = {
 
 const PROP_TOKEN = 'API_TOKEN';
 
+// Paleta kolorów (ta sama co w web/js/engine.js) — do automatycznego uzupełniania pustych kolorów
+const PALETTE = ['#2563EB', '#10B981', '#E11D48', '#F97316', '#7C3AED', '#06B6D4',
+  '#EAB308', '#DB2777', '#0D9488', '#4F46E5', '#84CC16', '#9333EA', '#0EA5E9', '#B45309'];
+
 // ===========================================================================
 // 1. API (Web App)
 // ===========================================================================
@@ -151,6 +155,7 @@ function buildPortfolio_(opts) {
   const cash = readCash_(ss, warnings);
   const categories = readCategories_(ss);
   const watchlist = readWatchlist_(ss);
+  fillMissingColors_(ss, instruments, categories);
 
   // Symbols to quote: open positions (net qty > 0) + Watchlist (deduplicated)
   const net = {};
@@ -162,15 +167,22 @@ function buildPortfolio_(opts) {
   const instrByTicker = {};
   instruments.forEach(function (i) { instrByTicker[i.ticker] = i; });
 
+  // Tickery z transakcjami z ostatnich 7 dni — kurs potrzebny do zmiany dziennej także
+  // dla pozycji zamkniętych dzisiaj
+  const recentIso = Utilities.formatDate(new Date(Date.now() - 7 * 86400000), tz, 'yyyy-MM-dd');
+  const recent = {};
+  transactions.forEach(function (t) { if (t.tradeDate && t.tradeDate >= recentIso) recent[t.ticker] = true; });
+
   const symbols = [];
   const stockSymbols = [];
   Object.keys(net).forEach(function (ticker) {
-    if (net[ticker] <= 1e-9) return;
+    const isOpen = net[ticker] > 1e-9;
+    if (!isOpen && !recent[ticker]) return;
     const instr = instrByTicker[ticker];
     const sym = quoteSymbol_(instr, ticker, transactions);
     if (symbols.indexOf(sym) === -1) symbols.push(sym);
     const cls = instr ? instr.assetClass : (transactions.some(function (t) { return t.ticker === ticker && t.assetClass === 'CRYPTO'; }) ? 'CRYPTO' : 'STOCK');
-    if (cls === 'STOCK' && stockSymbols.indexOf(sym) === -1) stockSymbols.push(sym);
+    if (isOpen && cls === 'STOCK' && stockSymbols.indexOf(sym) === -1) stockSymbols.push(sym);
   });
 
   watchlist.forEach(function (w) {
@@ -320,6 +332,7 @@ function readInstruments_(ss, warnings) {
     }
     seen[ticker] = true;
     out.push({
+      row: r._row,
       ticker: ticker,
       name: String(r.name || '').trim() || ticker,
       category: String(r.category || '').trim() || null,
@@ -337,7 +350,7 @@ function readCategories_(ss) {
   const rows = readTable_(ss, SHEETS.CATEGORIES, CAT_FIELDS) || [];
   return rows
     .filter(function (r) { return String(r.name || '').trim(); })
-    .map(function (r) { return { name: String(r.name).trim(), color: normColor_(r.color) }; });
+    .map(function (r) { return { row: r._row, name: String(r.name).trim(), color: normColor_(r.color) }; });
 }
 
 function readCash_(ss, warnings) {
@@ -389,6 +402,43 @@ function readSettings_(ss) {
     out[key] = values[r][1];
   }
   return out;
+}
+
+/**
+ * Uzupełnia puste kolory w Instruments i Categories pierwszym wolnym kolorem z palety
+ * i zapisuje go do arkusza — od tej chwili kolor jest stały i można go zmienić ręcznie.
+ * Wpisane kolory nigdy nie są nadpisywane.
+ */
+function fillMissingColors_(ss, instruments, categories) {
+  [
+    { list: instruments, sheet: SHEETS.INSTRUMENTS, fields: INSTR_FIELDS },
+    { list: categories, sheet: SHEETS.CATEGORIES, fields: CAT_FIELDS }
+  ].forEach(function (cfg) {
+    const missing = cfg.list.filter(function (x) { return !x.color && x.row; });
+    if (!missing.length) return;
+    try {
+      const sh = getSheetAny_(ss, cfg.sheet);
+      const col = findHeaderCol_(sh, cfg.fields, 'color');
+      if (col === -1) return;
+      const used = {};
+      cfg.list.forEach(function (x) { if (x.color) used[x.color] = true; });
+      let idx = 0;
+      missing.forEach(function (x) {
+        let pick = null;
+        for (let k = 0; k < PALETTE.length; k++) {
+          if (!used[PALETTE[k]]) { pick = PALETTE[k]; break; }
+        }
+        if (!pick) pick = PALETTE[(idx++) % PALETTE.length];
+        const cell = sh.getRange(x.row, col);
+        const curVal = cell.getValue();
+        if (curVal === '' || curVal === null) {
+          cell.setValue(pick);
+          x.color = pick;
+          used[pick] = true;
+        }
+      });
+    } catch (e) { /* zapis kolorów nigdy nie blokuje odpowiedzi API */ }
+  });
 }
 
 function normColor_(v) {
@@ -487,6 +537,10 @@ function parseYahooChart_(r) {
     currency: m.currency || null,
     regular: round_(m.regularMarketPrice, 6),
     regularTime: m.regularMarketTime || null,
+    // Dzień sesji, do której odnosi się kurs (strefa giełdy; krypto: UTC)
+    sessionDate: m.regularMarketTime
+      ? Utilities.formatDate(new Date(m.regularMarketTime * 1000), isCrypto ? 'UTC' : (m.exchangeTimezoneName || 'America/New_York'), 'yyyy-MM-dd')
+      : null,
     previousClose: round_(first_(m.chartPreviousClose, m.previousClose), 6),
     pre: null, preTime: null,
     post: null, postTime: null,

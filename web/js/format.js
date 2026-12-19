@@ -76,6 +76,20 @@
     return dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
+  /** Miesiąc i rok z daty ISO, np. „Jan 2025” / „sty 2025” */
+  function monthYear(iso) {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+    const [y, m] = iso.split('-').map(Number);
+    return new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: 'short', year: 'numeric' }).replace('.', '');
+  }
+
+  /** Sam skrót miesiąca z daty ISO, np. „May” / „maj” */
+  function monthShort(iso) {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+    const [y, m] = iso.split('-').map(Number);
+    return new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: 'short' }).replace('.', '');
+  }
+
   function esc(s) {
     return String(s === null || s === undefined ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -92,5 +106,5 @@
     return n > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70' : 'bg-rose-50 text-rose-700 border-rose-200/70';
   }
 
-  MM.fmt = { isNum, num, money, signedMoney, pct, signedPct, price, qty, dateTime, time, shortDate, esc, gainClass, gainBadgeClass };
+  MM.fmt = { isNum, num, money, signedMoney, pct, signedPct, price, qty, dateTime, time, shortDate, monthYear, monthShort, esc, gainClass, gainBadgeClass };
 })(window.MM = window.MM || {});

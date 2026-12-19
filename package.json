@@ -1,0 +1,11 @@
+{
+  "name": "mymarket",
+  "private": true,
+  "description": "myMarket — portfolio dashboard (tests for the calculation engine)",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.4"
+  }
+}

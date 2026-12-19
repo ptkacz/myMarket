@@ -1,5 +1,12 @@
 # Changelog — myMarket
 
+## [1.7.0] — 2026-12-19
+- **Cykle pozycji ([web/js/engine.js](../web/js/engine.js)):** pełne zamknięcie pozycji kończy cykl, który trafia do `Closed` z własnym okresem, kosztem i wynikiem; kolejny zakup tej samej spółki otwiera nowy cykl (nowa średnia, nowy koszt, nowa data). Częściowa sprzedaż nadal nie zamyka pozycji. W szczegółach otwartej pozycji pojawia się linijka `Earlier closed cycles (n)` z łącznym wynikiem wcześniejszych cykli, a wiersze w `Closed` pokazują okres (np. `May–Aug 2025`).
+- **Poprawna zmiana dzienna w $:** `wartość teraz − wartość na wczorajszym zamknięciu − dzisiejsze zakupy + dzisiejsze sprzedaże`. Akcje kupione dziś liczą się od ceny zakupu, sprzedane dziś — po cenie sprzedaży; pozycje zamknięte dzisiaj nadal wliczają się do `Today`. Procent dzienny spółki to dalej ruch samego kursu.
+- **Stałe kolory:** kolor z arkusza zawsze wygrywa; brakujące kolory backend wybiera z palety i zapisuje do pustych komórek `Color` w `Instruments` i `Categories` (wpisane kolory nigdy nie są nadpisywane). Frontend ma deterministyczny zapas (z nazwy tickera / kategorii), więc kolory nie zmieniają się przy przetasowaniu pozycji.
+- **Backend ([apps-script/Code.gs](../apps-script/Code.gs)):** kurs zawiera `sessionDate` (dzień sesji w strefie giełdy, krypto: UTC); kursy pobierane także dla spółek z transakcjami z ostatnich 7 dni (zmiana dzienna pozycji zamkniętych dzisiaj).
+- **Testy:** testy silnika obliczeń (Vitest, `npm test`) uruchamiane w GitHub Actions przed każdą publikacją — nieudane testy blokują wdrożenie.
+
 ## [1.6.0] — 2026-12-07
 - **Pełna obsługa BTC — transakcje w PLN (auto NBP) oraz prowizja `Fee BTC`:**
   - Backend ([apps-script/Code.gs](../apps-script/Code.gs)):

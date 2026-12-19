@@ -107,11 +107,12 @@ Kolumna `FX PLN (auto)` dla transakcji w `PLN` uzupełniana jest automatycznie z
 - Transakcje z `Stocks` i `Crypto` sortowane chronologicznie po dacie transakcji.
 - **Metoda kosztu (v1):** średnia ważona; prowizja gotówkowa kupna (`Fee`) zwiększa koszt pozycji, prowizja sprzedaży pomniejsza wynik zrealizowany.
 - **Prowizja w BTC (`Fee BTC` w `Crypto`):** przy `BUY` pomniejsza realnie otrzymaną ilość (`netQty = quantity − feeBtc`), zachowując pełny koszt gotówkowy (`quantity × price + fee`), co automatycznie daje dokładną średnią cenę zakupu; przy `SELL` zwiększa ilość opuszczającą portfel (`outQty = quantity + feeBtc`).
+- **Cykle pozycji:** zejście ilości do zera kończy cykl (trafia do zamkniętych z własnym okresem i wynikiem); kolejny zakup tej samej spółki otwiera nowy cykl. Częściowa sprzedaż nie zamyka cyklu. Otwarta pozycja pokazuje dodatkowo liczbę i wynik wcześniejszych cykli.
 - **Otwarte pozycje (`ilość > 0`):**
   - Wartość = `ilość × kurs bieżący` (regularny lub pre/post zależnie od przełącznika).
   - Wynik otwartej pozycji (`pnl`) obejmuje **wynik niezrealizowany + zrealizowany z częściowych sprzedaży tego samego tickera** (procent `pnlPct` liczony od łącznego kosztu wszystkich zakupów danego tickera; przy braku sprzedaży identyczny z wynikiem niezrealizowanym).
-  - Zmiana dzienna = `ilość × (kurs bieżący − poprzednie zamknięcie)`.
-- **Całkowicie zamknięte pozycje (`ilość = 0`):**
+  - Zmiana dzienna (USD) = `wartość teraz − ilość na początku dnia × poprzednie zamknięcie − dzisiejsze zakupy + dzisiejsze sprzedaże` („dziś” = dzień sesji, z której pochodzi kurs); zmiana dzienna % = ruch samego kursu (`kurs / poprzednie zamknięcie − 1`).
+- **Zamknięte cykle:**
   - Wyliczany koszt łączny (`cost`), przychód ze sprzedaży (`proceeds`), wynik zrealizowany (`pnl` i `pnlPct`), średnia cena zakupu i sprzedaży, okres (`pierwszy zakup → zamknięcie`), prowizje, grupowanie wg kategorii.
 
 ---
@@ -172,6 +173,7 @@ Kolumna `FX PLN (auto)` dla transakcji w `PLN` uzupełniana jest automatycznie z
 | **v1.3 — Najbliższe wyniki (Earnings) i dopracowanie UI** | Daty wyników finansowych (Yahoo quote/crumb, cache 6h), symbol `$`, poszerzony środek koła z dwuliniowym `TODAY`, kompaktowa 2-liniowa lista, stały układ karty szczegółów bez skakania, symbole `$` / `₿` na segmentach wykresu. | Gotowe |
 | **v1.4 — Watchlist** | Zakładka `Watchlist` w arkuszu (selektywna migracja bez ruszania danych), przełącznik `Portfolio | Watchlist` z licznikiem trafień, progi `Kup ≤` / `Sprzedaj ≥`, podświetlenie trafień i blisko celu (≤ 5%), karta szczegółów z notatką i earnings, sekcja Watchlist w eksporcie AI. | Gotowe |
 | **v1.5 — Angielski arkusz + BTC (PLN/NBP + Fee BTC)** | Standaryzacja arkusza na język angielski (niedestrukcyjna migracja), automatyczne historyczne kursy USD/PLN z API NBP (Tabela A, D-1) w `FX PLN (auto)`, przeliczanie transakcji PLN → USD w `engine.js` oraz kolumna `Fee BTC` w zakładce `Crypto`. | Gotowe |
+| **v1.7 — Poprawki obliczeń** | Cykle pozycji (ponowne wejście = nowy cykl), poprawna zmiana dzienna dla transakcji z dziś, stałe kolory zapisywane do arkusza, testy silnika w CI. | Gotowe |
 | **v1.6 — Widok PLN i podatki (PIT-38)** | Przełącznik waluty widoku **USD / PLN** (z bieżącym kursem `USDPLN=X`), wynik w PLN z różnicami kursowymi, opcja metody kosztu **FIFO** pod PIT-38. | Następny krok |
 | **v1.7 — Rynki spoza USA i wielowalutowość** | Obsługa spółek w PLN (GPW, np. `CDR.WA`), EUR (np. `SAP.DE`), GBP itp. — przeliczanie walut w locie, gotówka wielowalutowa. | Planowane |
 | **v2.x — Rozwój** | Wykres wartości portfela w czasie (dzienne snapshoty do zakładki `Historia`), dywidendy, porównanie z benchmarkiem (S&P 500 / Nasdaq), docelowe wagi i rebalancing, tryb ciemny, wiele kont/brokerów, opcjonalne logowanie Google OAuth. | Pomysły |
