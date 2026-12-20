@@ -1411,6 +1411,13 @@ function formatTxSheet_(sh) {
   const colRange = function (c) { return sh.getRange(2, c, Math.max(1, sh.getMaxRows() - 1), 1); };
   const dateRule = SpreadsheetApp.newDataValidation().requireDate().build();
 
+  // Notatki przy nagłówkach (najechanie / stuknięcie w komórkę): jak wpisywać dywidendy i splity
+  const note = function (field, text) { if (cols[field]) sh.getRange(1, cols[field]).setNote(text); };
+  note('type', 'BUY — purchase\nSELL — sale\nDIVIDEND — dividend received (see Quantity, Price, Fee)\nSPLIT — stock split (see Quantity)');
+  note('quantity', 'BUY / SELL: number of shares.\nDIVIDEND: number of shares you held on the payout date.\nSPLIT: split ratio — 10 for a 10:1 split, 0.5 for a 1:2 reverse split.');
+  note('price', 'BUY / SELL: price per share.\nDIVIDEND: gross dividend PER SHARE (before tax).\nSPLIT: leave empty.');
+  note('fee', 'BUY / SELL: broker fee.\nDIVIDEND: TOTAL tax withheld at source (e.g. 15% of the gross dividend).\nExample: 10 shares x 0.50 = 5.00 gross, tax 0.75 -> Fee = 0.75.');
+
   if (cols.tradeDate) {
     colRange(cols.tradeDate).setNumberFormat('yyyy-mm-dd').setDataValidation(dateRule);
     sh.setColumnWidth(cols.tradeDate, 110);

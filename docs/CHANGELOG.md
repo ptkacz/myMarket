@@ -5,7 +5,7 @@
   - `DIVIDEND`: `Quantity` = liczba akcji, `Price` = dywidenda brutto na akcję, `Fee` = łączny podatek u źródła. Do wyniku wlicza się kwota netto (brutto − podatek). Dywidenda nie zmienia ilości ani kosztu pozycji; jeśli cykl już zamknięto, trafia do ostatniego zamkniętego cyklu.
   - `SPLIT`: `Quantity` = współczynnik (10 dla 10:1, 0,5 dla odwrotnego 1:2), `Price` zostaje pusta. Zmienia ilość i średnią cenę, ale nie koszt ani wynik.
 - **Aplikacja:** wiersz „Dywidendy (netto)” (z podatkiem u źródła) w szczegółach pozycji, zamkniętego cyklu i kategorii; dywidendy wchodzą do zysku, % od maks. zainwestowanego i XIRR (jako wpływ w dniu wypłaty). Nowe ostrzeżenia dla splitu/dywidendy bez pozycji.
-- **Backend:** rozpoznawanie nowych typów i walidacja; ilość posiadana liczona chronologicznie (split mnoży ilość). Kolumna `Fee` dla dywidendy jest podatkiem (opis w zakładce Start).
+- **Backend:** rozpoznawanie nowych typów i walidacja; ilość posiadana liczona chronologicznie (split mnoży ilość). Kolumna `Fee` dla dywidendy jest podatkiem. Instrukcja jest w zakładce Start oraz w notatkach przy nagłówkach `Type`, `Quantity`, `Price` i `Fee` (dodaje je `1. Setup sheet`).
 - **Testy:** 6 nowych testów. **Wymaga aktualizacji `Code.gs`** (nowa wersja + nowe wdrożenie), potem `1. Setup sheet` (odświeża listę typów).
 
 ## [1.10.0] — 2026-12-20 (etap 3b: liczby i interfejs, tylko frontend)
