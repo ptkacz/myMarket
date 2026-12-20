@@ -31,13 +31,14 @@
   }
 
   /** XIRR (roczna stopa zwrotu z datami przepływów) — metoda Newtona z awaryjną bisekcją.
+   *  Zwraca null przy historii krótszej niż rok.
    *  flows: [{date:'YYYY-MM-DD', amount}], ujemne = wpłata, dodatnie = wypłata/wartość końcowa. */
   function xirr(flows) {
     const fl = (flows || []).filter(f => f.date && MM.fmt.isNum(f.amount) && f.amount !== 0);
     if (fl.length < 2 || !fl.some(f => f.amount < 0) || !fl.some(f => f.amount > 0)) return null;
     const t0 = Date.parse(fl[0].date + 'T00:00:00Z');
     const yrs = fl.map(f => (Date.parse(f.date + 'T00:00:00Z') - t0) / (365 * 86400000));
-    if (yrs[yrs.length - 1] < 14 / 365) return null;   // poniżej 2 tygodni roczna stopa jest myląca
+    if (yrs[yrs.length - 1] < 1) return null;   // poniżej roku historii roczna stopa to tylko ekstrapolacja — pokazujemy „—”
     const npv = r => fl.reduce((s, f, i) => s + f.amount / Math.pow(1 + r, yrs[i]), 0);
     let lo = -0.9999, hi = 1000;
     if (npv(lo) * npv(hi) > 0) return null;

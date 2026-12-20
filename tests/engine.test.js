@@ -269,6 +269,9 @@ describe('etap 3b: procent od szczytowego kapitału i XIRR', () => {
     expect(MM.engine.xirr([{ date: '2023-01-01', amount: -1000 }, { date: '2025-01-01', amount: 1210 }])).toBeGreaterThan(9.8);
     expect(MM.engine.xirr([{ date: '2023-01-01', amount: -1000 }])).toBe(null);
     expect(MM.engine.xirr([{ date: '2025-01-01', amount: -1000 }, { date: '2025-01-03', amount: 1100 }])).toBe(null);
+    // poniżej roku: kreska, żeby nie wprowadzać w błąd; od roku — wynik
+    expect(MM.engine.xirr([{ date: '2025-01-01', amount: -1000 }, { date: '2025-11-01', amount: 1100 }])).toBe(null);
+    expect(MM.engine.xirr([{ date: '2025-01-01', amount: -1000 }, { date: '2026-01-02', amount: 1100 }])).toBeGreaterThan(9);
   });
 
   it('widok All: łączny procent od sumy szczytów', () => {

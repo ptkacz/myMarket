@@ -2,7 +2,7 @@
 
 ## [1.10.0] — 2026-12-20 (etap 3b: liczby i interfejs, tylko frontend)
 - **Procent zysku od szczytowego zainwestowanego kapitału:** zysk (zrealizowany + niezrealizowany) dzielony przez największy kapitał zainwestowany w danym cyklu pozycji (przy sprzedaży części nie „puchnie” procent). Dotyczy pozycji, kategorii, zamkniętych cykli i podsumowań Open/Closed/All. W trybie All mianownikiem jest suma szczytów poszczególnych cykli.
-- **XIRR (roczna stopa zwrotu)** w szczegółach pozycji otwartej i zamkniętego cyklu, liczona z dat zakupów/sprzedaży i obecnej wartości. Poniżej 2 tygodni historii pokazuje „—”. W szczegółach także „Maks. zainwestowane”.
+- **XIRR (roczna stopa zwrotu)** w szczegółach pozycji otwartej i zamkniętego cyklu, liczona z dat zakupów/sprzedaży i obecnej wartości. Poniżej roku historii pokazuje „—” (przy krótszym okresie roczna stopa byłaby tylko mylącą ekstrapolacją). W szczegółach także „Maks. zainwestowane”.
 - **Szczegóły jako bottom sheet na telefonie:** panel wysuwa się od dołu, zamyka się przeciągnięciem w dół (lub kliknięciem w tło); na komputerze bez zmian.
 - **Data przy nieaktualnym kursie** („quote from …”, gdy kurs akcji ma ponad 4 dni, a krypto ponad 6 godzin).
 - **„Today” widoczne także w trybie All** (również gdy są pozycje zamknięte).
