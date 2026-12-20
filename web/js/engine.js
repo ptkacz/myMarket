@@ -30,6 +30,25 @@
     } catch (e) { return null; }
   }
 
+  /** XIRR (roczna stopa zwrotu z datami przepływów) — metoda Newtona z awaryjną bisekcją.
+   *  flows: [{date:'YYYY-MM-DD', amount}], ujemne = wpłata, dodatnie = wypłata/wartość końcowa. */
+  function xirr(flows) {
+    const fl = (flows || []).filter(f => f.date && MM.fmt.isNum(f.amount) && f.amount !== 0);
+    if (fl.length < 2 || !fl.some(f => f.amount < 0) || !fl.some(f => f.amount > 0)) return null;
+    const t0 = Date.parse(fl[0].date + 'T00:00:00Z');
+    const yrs = fl.map(f => (Date.parse(f.date + 'T00:00:00Z') - t0) / (365 * 86400000));
+    if (yrs[yrs.length - 1] < 14 / 365) return null;   // poniżej 2 tygodni roczna stopa jest myląca
+    const npv = r => fl.reduce((s, f, i) => s + f.amount / Math.pow(1 + r, yrs[i]), 0);
+    let lo = -0.9999, hi = 1000;
+    if (npv(lo) * npv(hi) > 0) return null;
+    for (let i = 0; i < 200; i++) {
+      const mid = (lo + hi) / 2;
+      if (npv(lo) * npv(mid) <= 0) hi = mid; else lo = mid;
+    }
+    const r = (lo + hi) / 2;
+    return isFinite(r) ? r * 100 : null;
+  }
+
   function hashStr(s) {
     let h = 2166136261;
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
@@ -88,7 +107,8 @@
       totalBoughtQty: 0, totalBoughtCost: 0,
       totalSoldQty: 0, totalSoldProceeds: 0,
       buys: 0, sells: 0,
-      firstDate: null, lastDate: null
+      firstDate: null, lastDate: null,
+      peakCost: 0, flows: []
     });
 
     const map = new Map();
@@ -147,6 +167,8 @@
         c.totalBoughtQty += netQty;
         c.totalBoughtCost += buyCost;
         c.buys++;
+        if (c.cost > c.peakCost) c.peakCost = c.cost;
+        if (t.tradeDate) c.flows.push({ date: t.tradeDate, amount: -(t.quantity * priceBase + feeBase) });
         if (isToday) { p.dayBuyCost += t.quantity * priceBase; p.dayTrades++; }
       } else {
         if (c.qty <= EPS) {
@@ -172,6 +194,7 @@
         c.cost -= avg * outQty;
         c.qty -= outQty;
         c.sells++;
+        if (t.tradeDate) c.flows.push({ date: t.tradeDate, amount: proceeds });
         realizedTotal += r;
         if (isToday) { p.daySellProceeds += soldQty * priceBase; p.dayTrades++; }
 
@@ -236,7 +259,9 @@
           proceeds: c.totalSoldProceeds,
           pnl: c.realized,
           realized: c.realized,
-          pnlPct: c.totalBoughtCost > 0 ? (c.realized / c.totalBoughtCost) * 100 : null,
+          pnlPct: c.peakCost > 0 ? (c.realized / c.peakCost) * 100 : null,
+          peakCost: c.peakCost,
+          xirr: xirr(c.flows),
           totalBoughtQty: c.totalBoughtQty,
           totalSoldQty: c.totalSoldQty,
           avgBuyPrice: c.totalBoughtQty > 0 ? c.totalBoughtCost / c.totalBoughtQty : null,
@@ -284,13 +309,23 @@
         warnings.push({ level: 'warn', code: 'NO_QUOTE_AVG', where: p.ticker, params: { symbol } });
       }
 
+      // Nieaktualny kurs: data pokazywana, gdy kurs jest wyraźnie starszy niż zwykła przerwa giełdy
+      let staleDate = null;
+      if (priceTime && priceSource !== 'none') {
+        const ageH = (Date.now() / 1000 - priceTime) / 3600;
+        if (ageH > (isCrypto ? 6 : 96)) staleDate = new Date(priceTime * 1000).toISOString().slice(0, 10);
+      }
+
       const value = c.qty * price;
       const unrealizedPnl = value - c.cost;
       const unrealizedPct = c.cost > 0 ? (unrealizedPnl / c.cost) * 100 : null;
       const hasPartialSales = c.sells > 0 && c.totalSoldQty > EPS;
       const totalPnl = unrealizedPnl + c.realized;
       const totalCost = c.totalBoughtCost > 0 ? c.totalBoughtCost : c.cost;
-      const totalPnlPct = totalCost > 0 ? (totalPnl / totalCost) * 100 : null;
+      const peakCost = c.peakCost > 0 ? c.peakCost : c.cost;
+      const totalPnlPct = peakCost > 0 ? (totalPnl / peakCost) * 100 : null;
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const xirrPct = xirr(c.flows.concat([{ date: todayIso, amount: value }]));
 
       const prevClose = q && MM.fmt.isNum(q.previousClose) ? q.previousClose : null;
       const { daily, dailyBase } = dailyOf(p, q, price, priceSource);
@@ -304,7 +339,7 @@
         avgCost,
         cost: c.cost,
         totalCost,
-        price, priceSource, priceTime,
+        price, priceSource, priceTime, staleDate,
         regularPrice: q ? q.regular : null,
         previousClose: prevClose,
         extended: ext,
@@ -317,6 +352,7 @@
         hasPartialSales,
         totalSoldQty: c.totalSoldQty,
         totalSoldProceeds: c.totalSoldProceeds,
+        peakCost, xirr: xirrPct,
         pnl: totalPnl,
         pnlPct: totalPnlPct,
         daily, dailyBase, dailyPct,
@@ -523,7 +559,7 @@
     if (st.mode === 'stocks') {
       items = pos.map(p => ({
         kind: 'position', id: p.ticker, label: p.ticker, subtitle: p.name, color: p.color,
-        value: p.value, cost: p.cost, totalCost: p.totalCost,
+        value: p.value, cost: p.cost, totalCost: p.totalCost, peakCost: p.peakCost,
         unrealizedPnl: p.unrealizedPnl, realized: p.realized, hasPartialSales: p.hasPartialSales,
         pnl: p.pnl, pnlPct: p.pnlPct, daily: p.daily, dailyPct: p.dailyPct,
         position: p
@@ -536,12 +572,12 @@
           g = {
             kind: 'category', id: 'CAT:' + p.category, label: p.category,
             color: result.categoryColor(p.category),
-            value: 0, cost: 0, totalCost: 0, unrealizedPnl: 0, realized: 0,
+            value: 0, cost: 0, totalCost: 0, peakCost: 0, unrealizedPnl: 0, realized: 0,
             hasPartialSales: false, pnl: 0, daily: 0, dailyBase: 0, hasDaily: false, positions: []
           };
           groups.set(p.category, g);
         }
-        g.value += p.value; g.cost += p.cost; g.totalCost += p.totalCost;
+        g.value += p.value; g.cost += p.cost; g.totalCost += p.totalCost; g.peakCost += p.peakCost;
         g.unrealizedPnl += p.unrealizedPnl; g.realized += p.realized;
         if (p.hasPartialSales) g.hasPartialSales = true;
         g.pnl += p.pnl;
@@ -551,7 +587,7 @@
       items = Array.from(groups.values()).map(g => ({
         ...g,
         subtitle: g.positions.map(p => p.ticker).join(', '),
-        pnlPct: g.totalCost > 0 ? (g.pnl / g.totalCost) * 100 : null,
+        pnlPct: g.peakCost > 0 ? (g.pnl / g.peakCost) * 100 : null,
         daily: g.hasDaily ? g.daily : null,
         dailyPct: g.hasDaily && g.dailyBase > 0 ? (g.daily / g.dailyBase) * 100 : null
       }));
@@ -581,7 +617,7 @@
         kind: 'closed-position', id: `CLOSED:${c.ticker}:${c.cycle}`, label: c.ticker,
         subtitle: periodLabel(c) ? `${periodLabel(c)} · ${c.name}` : c.name, color: c.color,
         value: null, sharePct: null,
-        cost: c.cost, proceeds: c.proceeds, pnl: c.pnl, pnlPct: c.pnlPct,
+        cost: c.cost, peakCost: c.peakCost, proceeds: c.proceeds, pnl: c.pnl, pnlPct: c.pnlPct,
         daily: null, dailyPct: null,
         closed: c
       }));
@@ -594,18 +630,18 @@
             kind: 'closed-category', id: 'CLOSED_CAT:' + c.category, label: c.category,
             color: result.categoryColor(c.category),
             value: null, sharePct: null,
-            cost: 0, proceeds: 0, pnl: 0, daily: null, dailyPct: null,
+            cost: 0, peakCost: 0, proceeds: 0, pnl: 0, daily: null, dailyPct: null,
             positions: []
           };
           cGroups.set(c.category, g);
         }
-        g.cost += c.cost; g.proceeds += c.proceeds; g.pnl += c.pnl;
+        g.cost += c.cost; g.peakCost += c.peakCost; g.proceeds += c.proceeds; g.pnl += c.pnl;
         g.positions.push(c);
       });
       closedItems = Array.from(cGroups.values()).map(g => ({
         ...g,
         subtitle: g.positions.map(c => c.ticker).join(', '),
-        pnlPct: g.cost > 0 ? (g.pnl / g.cost) * 100 : null
+        pnlPct: g.peakCost > 0 ? (g.pnl / g.peakCost) * 100 : null
       }));
     }
     sortClosedItems(closedItems, st.sort);
@@ -618,18 +654,21 @@
     const openUnrealizedPnl = sum(pos, p => p.unrealizedPnl);
     const openPartialRealized = sum(pos, p => p.realized);
     const openPnl = openUnrealizedPnl + openPartialRealized;
-    const openPnlPct = openTotalCost > 0 ? (openPnl / openTotalCost) * 100 : null;
+    const openPeak = sum(pos, p => p.peakCost);
+    const openPnlPct = openPeak > 0 ? (openPnl / openPeak) * 100 : null;
 
     const closedCost = sum(closedPos, c => c.cost);
     const closedProceeds = sum(closedPos, c => c.proceeds);
     const closedPnl = sum(closedPos, c => c.pnl);
-    const closedPnlPct = closedCost > 0 ? (closedPnl / closedCost) * 100 : null;
+    const closedPeak = sum(closedPos, c => c.peakCost);
+    const closedPnlPct = closedPeak > 0 ? (closedPnl / closedPeak) * 100 : null;
     const closedWins = closedPos.filter(c => c.pnl > 0.005).length;
     const closedLosses = closedPos.filter(c => c.pnl < -0.005).length;
 
     const allCost = openTotalCost + closedCost;
     const allPnl = openPnl + closedPnl;
-    const allPnlPct = allCost > 0 ? (allPnl / allCost) * 100 : null;
+    const allPeak = openPeak + closedPeak;
+    const allPnlPct = allPeak > 0 ? (allPnl / allPeak) * 100 : null;
 
     // Dziś: otwarte pozycje + pozycje zamknięte dzisiaj
     const dailyItems = pos.filter(p => p.daily !== null).concat(closedPos.filter(c => c.daily !== null));
@@ -659,7 +698,7 @@
         pnlPct: openPnlPct,
         closedCost, closedProceeds, closedPnl, closedPnlPct,
         closedCount: closedPos.length, closedWins, closedLosses,
-        allCost, allPnl, allPnlPct,
+        allCost, allPeak, allPnl, allPnlPct,
         daily, dailyPct
       }
     };
@@ -677,5 +716,5 @@
     return list.slice().sort(by);
   }
 
-  MM.engine = { compute, view, sortWatchlist, periodLabel, sessionDateOf, assignColors, PALETTE };
+  MM.engine = { xirr, compute, view, sortWatchlist, periodLabel, sessionDateOf, assignColors, PALETTE };
 })(window.MM = window.MM || {});

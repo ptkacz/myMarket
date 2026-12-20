@@ -129,3 +129,36 @@ body {
 
 @keyframes shimmer { 0% { opacity: .55; } 50% { opacity: 1; } 100% { opacity: .55; } }
 .skeleton { animation: shimmer 1.4s ease-in-out infinite; background: rgb(241 245 249); border-radius: 1rem; }
+
+/* Chipy filtrów w jednym równym wierszu */
+#chip-row { scrollbar-width: none; }
+#chip-row::-webkit-scrollbar { display: none; }
+.chip { flex-shrink: 0; min-height: 2.25rem; }
+.chip-ico { font-size: .85rem; line-height: 1; opacity: .55; transition: opacity .15s; }
+.chip[aria-pressed="true"] .chip-ico { opacity: 1; }
+
+/* Sortowanie jako wyraźna pigułka */
+.sort-pill {
+  display: inline-flex; align-items: center; gap: .35rem;
+  min-height: 2.25rem; padding: 0 .45rem 0 .8rem; border-radius: 9999px;
+  border: 1px solid rgb(226 232 240); background: #fff; color: rgb(71 85 105);
+  font-size: .8rem; font-weight: 700; box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+}
+.sort-pill select { padding: .4rem .25rem; font-size: .8rem; }
+
+/* Szczegóły jako „bottom sheet” na telefonie */
+.detail-handle { display: none; }
+@media (max-width: 1023px) {
+  #detail-banner.sheet-open {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0; width: auto;
+    max-height: 62vh; overflow-y: auto; overscroll-behavior: contain;
+    border-radius: 1.25rem 1.25rem 0 0; box-shadow: 0 -12px 40px rgba(15, 23, 42, .22);
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    animation: sheet-up .22s ease-out; touch-action: pan-y;
+  }
+  #detail-banner.sheet-open .detail-handle { display: flex; justify-content: center; padding: 0 0 .6rem; margin-top: -.15rem; cursor: grab; touch-action: none; }
+  .detail-handle span { width: 2.5rem; height: .3rem; border-radius: 9999px; background: rgb(203 213 225); }
+  body.has-sheet { padding-bottom: 55vh; }
+}
+@keyframes sheet-up { from { transform: translateY(40%); opacity: .4; } to { transform: none; opacity: 1; } }
+.no-anim { animation: none !important; }

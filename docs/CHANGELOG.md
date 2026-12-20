@@ -1,5 +1,14 @@
 # Changelog — myMarket
 
+## [1.10.0] — 2026-12-20 (etap 3b: liczby i interfejs, tylko frontend)
+- **Procent zysku od szczytowego zainwestowanego kapitału:** zysk (zrealizowany + niezrealizowany) dzielony przez największy kapitał zainwestowany w danym cyklu pozycji (przy sprzedaży części nie „puchnie” procent). Dotyczy pozycji, kategorii, zamkniętych cykli i podsumowań Open/Closed/All. W trybie All mianownikiem jest suma szczytów poszczególnych cykli.
+- **XIRR (roczna stopa zwrotu)** w szczegółach pozycji otwartej i zamkniętego cyklu, liczona z dat zakupów/sprzedaży i obecnej wartości. Poniżej 2 tygodni historii pokazuje „—”. W szczegółach także „Maks. zainwestowane”.
+- **Szczegóły jako bottom sheet na telefonie:** panel wysuwa się od dołu, zamyka się przeciągnięciem w dół (lub kliknięciem w tło); na komputerze bez zmian.
+- **Data przy nieaktualnym kursie** („quote from …”, gdy kurs akcji ma ponad 4 dni, a krypto ponad 6 godzin).
+- **„Today” widoczne także w trybie All** (również gdy są pozycje zamknięte).
+- **Pasek narzędzi:** przełączniki By stock/By category i Open/All/Closed bez zmian; chipy Cash/Crypto/Pre/Post w jednym równym wierszu z ikonami; sortowanie jako większa pigułka z ikoną ↕ (Portfolio i Watchlist).
+- **Testy:** 5 nowych testów (peak, XIRR, All). Backend `Code.gs` bez zmian (nadal 1.9.0).
+
 ## [1.9.0] — 2026-12-20 (etap 3a: backend i dane)
 - **Backend – kursy:** `range=2d` (mniej danych), status rynku (PRE/REGULAR/POST/CLOSED) liczony przy każdym zapytaniu z godzin sesji, a nie zapamiętany w cache; TTL zależny od stanu rynku (60 s w sesji, do 15 min poza). Krypto: zmiana „24h” to realna zmiana z ostatnich 24 godzin (etykieta `24h` zamiast `today`).
 - **Zapas GOOGLEFINANCE:** stałe formuły w ukrytej zakładce `_Quotes`, odczyt z odpytywaniem co 0,5 s (do ok. 6 s), cache 5 min, sprzątanie nieużywanych wierszy.

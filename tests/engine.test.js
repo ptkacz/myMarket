@@ -235,3 +235,49 @@ describe('etap 3a: symbole, gotówka, ostrzeżenia', () => {
     expect(MM.engine.sessionDateOf({ dailyFrom: '2025-03-04', sessionDate: '2025-03-05' }, true)).toBe('2025-03-04');
   });
 });
+
+describe('etap 3b: procent od szczytowego kapitału i XIRR', () => {
+  const MM = loadMM('en');
+  const base = { portfolio: { baseCurrency: 'USD' }, instruments: [], categories: [], watchlist: [], earnings: {}, cash: [] };
+
+  it('po sprzedaży połowy procent liczony od największego zainwestowanego kapitału', () => {
+    const r = MM.engine.compute({ ...base,
+      transactions: [tx('2025-01-02', 'BUY', 'AAA', 100, 100), tx('2025-03-01', 'SELL', 'AAA', 50, 120)],
+      quotes: { AAA: quote(100, 100) } });
+    const p = r.positions[0];
+    expect(p.peakCost).toBe(10000);
+    expect(p.pnl).toBeCloseTo(1000);          // zrealizowane 1000, niezrealizowane 0
+    expect(p.pnlPct).toBeCloseTo(10);         // 1000 / 10 000, a nie / 5 000
+  });
+
+  it('peak to maksimum kosztu w cyklu przy kilku zakupach i sprzedażach', () => {
+    const r = MM.engine.compute({ ...base,
+      transactions: [tx('2025-01-02', 'BUY', 'AAA', 10, 100), tx('2025-02-01', 'SELL', 'AAA', 5, 100), tx('2025-03-01', 'BUY', 'AAA', 2, 100)],
+      quotes: { AAA: quote(100, 100) } });
+    expect(r.positions[0].peakCost).toBe(1000);   // 1000 → 500 → 700
+  });
+
+  it('zamknięty cykl: procent od szczytu, XIRR obliczony', () => {
+    const r = MM.engine.compute({ ...base,
+      transactions: [tx('2024-01-01', 'BUY', 'AAA', 10, 100), tx('2025-01-01', 'SELL', 'AAA', 10, 120)], quotes: {} });
+    const c = r.closed[0];
+    expect(c.pnlPct).toBeCloseTo(20);
+    expect(c.xirr).toBeGreaterThan(19); expect(c.xirr).toBeLessThan(21);
+  });
+
+  it('xirr: 1000 → 1210 po dwóch latach ≈ 10% rocznie; brak przepływów → null', () => {
+    expect(MM.engine.xirr([{ date: '2023-01-01', amount: -1000 }, { date: '2025-01-01', amount: 1210 }])).toBeGreaterThan(9.8);
+    expect(MM.engine.xirr([{ date: '2023-01-01', amount: -1000 }])).toBe(null);
+    expect(MM.engine.xirr([{ date: '2025-01-01', amount: -1000 }, { date: '2025-01-03', amount: 1100 }])).toBe(null);
+  });
+
+  it('widok All: łączny procent od sumy szczytów', () => {
+    const r = MM.engine.compute({ ...base,
+      transactions: [tx('2025-01-02', 'BUY', 'AAA', 10, 100), tx('2025-02-01', 'SELL', 'AAA', 10, 120),
+                     tx('2025-01-02', 'BUY', 'BBB', 10, 100)],
+      quotes: { BBB: quote(110, 110) } });
+    const v = MM.engine.view(r, { mode: 'stocks', scope: 'all', sort: 'value', includeCash: false, includeCrypto: true });
+    expect(v.summary.allPeak).toBe(2000);
+    expect(v.summary.allPnlPct).toBeCloseTo(15);   // (200 + 100) / 2000
+  });
+});

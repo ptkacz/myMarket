@@ -73,11 +73,11 @@
               <button id="scope-closed" role="tab" type="button" class="seg-btn" data-i18n="scopeClosed">Closed</button>
             </div>
           </div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <button id="chip-cash" type="button" class="chip" aria-pressed="false"><span class="chip-dot"></span><span data-i18n="chipCash">Cash</span></button>
-            <button id="chip-crypto" type="button" class="chip hidden" aria-pressed="true"><span class="chip-dot"></span><span data-i18n="chipCrypto">Crypto</span></button>
-            <button id="chip-prepost" type="button" class="chip hidden" aria-pressed="false"><span class="chip-dot"></span><span data-i18n="chipPrePost">Pre/Post</span></button>
-          </div>
+        </div>
+        <div id="chip-row" class="flex items-center gap-2 overflow-x-auto -mx-1 px-1">
+          <button id="chip-cash" type="button" class="chip" aria-pressed="false"><span class="chip-ico" aria-hidden="true">💵</span><span data-i18n="chipCash">Cash</span></button>
+          <button id="chip-crypto" type="button" class="chip hidden" aria-pressed="true"><span class="chip-ico" aria-hidden="true">₿</span><span data-i18n="chipCrypto">Crypto</span></button>
+          <button id="chip-prepost" type="button" class="chip hidden" aria-pressed="false"><span class="chip-ico" aria-hidden="true">🌙</span><span data-i18n="chipPrePost">Pre/Post</span></button>
         </div>
       </div>
 
@@ -106,6 +106,7 @@
           <div id="closed-summary" class="hidden w-full rounded-2xl border border-slate-200/90 bg-slate-50/70 p-5 text-center"></div>
 
           <div id="detail-banner" class="hidden w-full mt-4 scroll-mt-3 rounded-2xl ring-2 ring-slate-900 bg-white p-3.5 sm:p-4 shadow-sm transition-all">
+            <div id="detail-handle" class="detail-handle" aria-hidden="true"><span></span></div>
             <div id="detail-content"></div>
           </div>
         </div>
@@ -113,12 +114,13 @@
         <div class="lg:col-span-6 flex flex-col">
           <div class="flex items-center justify-between mb-3 px-1 gap-2">
             <h2 id="legend-heading" class="text-sm font-bold uppercase tracking-wider text-slate-500"></h2>
-            <select id="sort-select" aria-label="Sort" class="bg-transparent text-xs font-semibold text-slate-600 focus:outline-none cursor-pointer">
+            <label class="sort-pill"><span aria-hidden="true">↕</span>
+            <select id="sort-select" aria-label="Sort" class="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer">
               <option value="value" data-i18n="sortValue">Value</option>
               <option value="pnlPct" data-i18n="sortPnlPct">P/L %</option>
               <option value="dailyPct" data-i18n="sortDaily">Daily change</option>
               <option value="name" data-i18n="sortName">A–Z</option>
-            </select>
+            </select></label>
           </div>
 
           <div id="legend-list" class="rounded-2xl border border-slate-200/80 bg-white divide-y divide-slate-100 overflow-hidden"></div>
@@ -144,12 +146,13 @@
           </div>
           <div class="flex items-center gap-2.5 flex-wrap">
             <button id="watch-chip-prepost" type="button" class="chip hidden" aria-pressed="false"><span class="chip-dot"></span><span data-i18n="chipPrePost">Pre/Post</span></button>
-            <select id="watch-sort" aria-label="Sort" class="bg-transparent text-xs font-semibold text-slate-600 focus:outline-none cursor-pointer">
+            <label class="sort-pill"><span aria-hidden="true">↕</span>
+            <select id="watch-sort" aria-label="Sort" class="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer">
               <option value="status" data-i18n="watchSortStatus">Status</option>
               <option value="distance" data-i18n="watchSortDist">Distance</option>
               <option value="dailyPct" data-i18n="sortDaily">Daily change</option>
               <option value="name" data-i18n="sortName">A–Z</option>
-            </select>
+            </select></label>
           </div>
         </div>
 

@@ -520,6 +520,7 @@
   }
 
   function scrollToDetailIfHidden() {
+    if (el.detailBanner.classList.contains('sheet-open') && window.matchMedia('(max-width: 1023px)').matches) return;   // bottom sheet jest zawsze widoczny
     const r = el.detailBanner.getBoundingClientRect();
     if (r.top < 12) {
       window.scrollTo({ top: Math.max(0, window.scrollY + r.top - 12), behavior: 'smooth' });
@@ -675,14 +676,17 @@
         };
 
         if (state.scope === 'all') {
-          if (s.allCost > 0) {
+          if (s.allPeak > 0) {
             el.centerSecondary.textContent = `${f.signedMoney(s.allPnl, cur)} (${f.signedPct(s.allPnlPct)})`;
             el.centerSecondary.className = `text-xs font-semibold mt-1 tabular-nums ${f.gainClass(s.allPnl)}`;
           } else {
             el.centerSecondary.textContent = '';
           }
           if (s.closedCount > 0) {
-            el.centerTertiary.innerHTML =
+            const todayHtml = s.daily !== null
+              ? `<span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">${f.esc(T('lblToday'))}</span><span class="block font-semibold ${f.gainClass(s.daily)} mb-1">${f.signedMoney(s.daily, cur)} (${f.signedPct(s.dailyPct)})</span>`
+              : '';
+            el.centerTertiary.innerHTML = todayHtml +
               `<span class="block">${f.esc(T('openShort'))} <strong class="font-semibold ${f.gainClass(s.pnl)}">${f.signedMoney(s.pnl, cur)}</strong></span>` +
               `<span class="block">${f.esc(T('closedShort'))} <strong class="font-semibold ${f.gainClass(s.closedPnl)}">${f.signedMoney(s.closedPnl, cur)}</strong></span>`;
             el.centerTertiary.className = 'text-[10.5px] sm:text-[11px] font-medium text-slate-400 mt-1.5 tabular-nums leading-tight space-y-0.5';
@@ -749,6 +753,8 @@
         <div class="flex flex-wrap justify-between gap-2 mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
           <span>${f.esc(T('lblCategory'))}: <strong class="font-medium text-slate-700">${f.esc(c.category)}</strong></span>
           <span class="tabular-nums">${f.esc(T('lblPeriod'))}: ${f.esc(period)}${c.fees > 0 ? ` · ${f.esc(T('lblFees'))}: ${f.money(c.fees, cur)}` : ''}</span>
+          <span class="tabular-nums">${f.esc(T('lblPeakCost'))}: <strong class="font-medium text-slate-700">${f.money(c.peakCost, cur)}</strong></span>
+          <span class="tabular-nums">${f.esc(T('lblXirr'))}: ${c.xirr !== null && c.xirr !== undefined ? `<strong class="${f.gainClass(c.xirr)}">${f.signedPct(c.xirr, 1)}</strong>` : '<strong class="font-medium text-slate-400">—</strong>'}</span>
         </div>`;
     }
     if (item.kind === 'closed-category') {
@@ -790,7 +796,7 @@
     return `
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div><span class="text-slate-400 block">${f.esc(T('lblAvgBuy'))}</span><span class="font-semibold tabular-nums">${f.price(p.avgCost, cur)}</span></div>
-        <div><span class="text-slate-400 block">${f.esc(T('lblPrice'))}${p.priceSource === 'pre' ? ' (pre)' : p.priceSource === 'post' ? ' (post)' : ''}</span><span class="font-semibold tabular-nums">${f.price(p.price, cur)}</span></div>
+        <div><span class="text-slate-400 block">${f.esc(T('lblPrice'))}${p.priceSource === 'pre' ? ' (pre)' : p.priceSource === 'post' ? ' (post)' : ''}</span><span class="font-semibold tabular-nums">${f.price(p.price, cur)}</span>${p.staleDate ? `<span class="block text-[10px] font-medium text-amber-600">${f.esc(T('quoteFrom', { date: p.staleDate }))}</span>` : ''}</div>
         <div><span class="text-slate-400 block">${f.esc(T('lblCost'))}</span><span class="font-semibold tabular-nums">${f.money(p.cost, cur)}</span></div>
         <div><span class="text-slate-400 block">${f.esc(T('lblPnl'))}</span><span class="font-bold tabular-nums ${f.gainClass(p.pnl)}">${f.signedMoney(p.pnl, cur)}</span></div>
       </div>
@@ -804,6 +810,10 @@
           <span class="truncate sm:text-right tabular-nums">${f.esc(T('lblEarnings'))}: ${earnVal}</span>
         </div>
         <div class="flex items-center justify-between">${extHtml}</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 tabular-nums">
+          <span class="truncate">${f.esc(T('lblPeakCost'))}: <strong class="font-medium text-slate-700">${f.money(p.peakCost, cur)}</strong></span>
+          <span class="truncate sm:text-right">${f.esc(T('lblXirr'))}: ${p.xirr !== null && p.xirr !== undefined ? `<strong class="${f.gainClass(p.xirr)}">${f.signedPct(p.xirr, 1)}</strong>` : '<strong class="font-medium text-slate-400">—</strong>'}</span>
+        </div>
         ${p.priorCycles && p.priorCycles.count > 0 ? `<div class="truncate">${f.esc(T('lblPriorCycles', { n: p.priorCycles.count }))}: <strong class="${f.gainClass(p.priorCycles.pnl)}">${f.signedMoney(p.priorCycles.pnl, cur)}</strong> <span class="text-slate-400">${f.esc(T('lblPriorCyclesHint'))}</span></div>` : ''}
       </div>`;
   }
@@ -811,10 +821,14 @@
   function renderDetailBanner(item, cur) {
     if (!item) {
       el.detailBanner.className = 'hidden';
+      el.detailBanner.style.transform = '';
+      document.body.classList.remove('has-sheet');
       el.detailContent.innerHTML = '';
       return;
     }
-    el.detailBanner.className = 'w-full mt-4 scroll-mt-3 rounded-2xl ring-2 ring-slate-900 bg-white p-3.5 sm:p-4 shadow-sm transition-all';
+    const wasOpen = el.detailBanner.classList.contains('sheet-open');
+    el.detailBanner.className = 'sheet-open w-full mt-4 scroll-mt-3 rounded-2xl ring-2 ring-slate-900 bg-white p-3.5 sm:p-4 shadow-sm' + (wasOpen ? ' no-anim' : '');
+    document.body.classList.add('has-sheet');
     el.detailContent.className = '';
     el.detailContent.innerHTML = `
       ${itemHeaderHtml(item, cur)}
@@ -1268,6 +1282,26 @@
     });
     el.btnAiShare.addEventListener('click', () => {
       navigator.share({ title: T('aiShareTitle', { name: state.computed.portfolioName }), text: el.aiText.value }).catch(() => {});
+    });
+
+    // Przeciągnięcie panelu szczegółów w dół zamyka go (bottom sheet na telefonie)
+    let sheetY = null;
+    el.detailBanner.addEventListener('touchstart', e => {
+      if (!window.matchMedia('(max-width: 1023px)').matches) return;
+      if (el.detailBanner.scrollTop > 0 && !e.target.closest('#detail-handle')) return;
+      sheetY = e.touches[0].clientY;
+    }, { passive: true });
+    el.detailBanner.addEventListener('touchmove', e => {
+      if (sheetY === null) return;
+      const dy = e.touches[0].clientY - sheetY;
+      if (dy > 0) el.detailBanner.style.transform = `translateY(${dy}px)`;
+    }, { passive: true });
+    el.detailBanner.addEventListener('touchend', e => {
+      if (sheetY === null) return;
+      const dy = (e.changedTouches[0].clientY) - sheetY;
+      sheetY = null;
+      el.detailBanner.style.transform = '';
+      if (dy > 90) { state.lockedId = null; applyHighlight(); }
     });
 
     // Kliknięcie w puste tło (w tym środek koła) zdejmuje zaznaczenie; kontrolki UI nie zamykają karty
