@@ -1,5 +1,9 @@
 # Changelog — myMarket
 
+## [1.7.1] — 2026-12-20
+- **Kolory bez automatycznego przydzielania:** backend nie wpisuje już kolorów do arkusza — kolory w `Instruments` i `Categories` ustawia wyłącznie użytkownik. Spółki i kategorie bez koloru dostają w aplikacji kolor zastępczy (wyliczany z nazwy, tylko do wyświetlenia, nic nie jest zapisywane).
+- **Legenda kolorów w arkuszu:** `myMarket → 1. Setup sheet` dodaje obok danych w `Instruments` (kolumny I–K) i `Categories` (kolumny D–F) legendę 10 kolorów: próbka, kod `#HEX` do skopiowania i nazwa. Legenda trafia tylko w pusty obszar — istniejące dane nie są nadpisywane.
+
 ## [1.7.0] — 2026-12-19
 - **Cykle pozycji ([web/js/engine.js](../web/js/engine.js)):** pełne zamknięcie pozycji kończy cykl, który trafia do `Closed` z własnym okresem, kosztem i wynikiem; kolejny zakup tej samej spółki otwiera nowy cykl (nowa średnia, nowy koszt, nowa data). Częściowa sprzedaż nadal nie zamyka pozycji. W szczegółach otwartej pozycji pojawia się linijka `Earlier closed cycles (n)` z łącznym wynikiem wcześniejszych cykli, a wiersze w `Closed` pokazują okres (np. `May–Aug 2025`).
 - **Poprawna zmiana dzienna w $:** `wartość teraz − wartość na wczorajszym zamknięciu − dzisiejsze zakupy + dzisiejsze sprzedaże`. Akcje kupione dziś liczą się od ceny zakupu, sprzedane dziś — po cenie sprzedaży; pozycje zamknięte dzisiaj nadal wliczają się do `Today`. Procent dzienny spółki to dalej ruch samego kursu.

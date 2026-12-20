@@ -10,7 +10,7 @@
  */
 
 const API_VERSION = 1;
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.1';
 
 const SHEETS = {
   START: 'Start',
@@ -106,9 +106,14 @@ const LEGACY_SETTING_KEYS = {
 
 const PROP_TOKEN = 'API_TOKEN';
 
-// Paleta kolorów (ta sama co w web/js/engine.js) — do automatycznego uzupełniania pustych kolorów
-const PALETTE = ['#2563EB', '#10B981', '#E11D48', '#F97316', '#7C3AED', '#06B6D4',
-  '#EAB308', '#DB2777', '#0D9488', '#4F46E5', '#84CC16', '#9333EA', '#0EA5E9', '#B45309'];
+// Legenda kolorów w zakładkach Instruments i Categories (do skopiowania w kolumnę Color).
+// Kolory nie są przydzielane automatycznie — wpisuje je użytkownik.
+const LEGEND_TITLE = 'Color legend';
+const COLOR_LEGEND = [
+  ['#2563EB', 'Blue'], ['#10B981', 'Green'], ['#E11D48', 'Red'], ['#F97316', 'Orange'],
+  ['#7C3AED', 'Purple'], ['#06B6D4', 'Cyan'], ['#EAB308', 'Yellow'], ['#DB2777', 'Pink'],
+  ['#0D9488', 'Teal'], ['#64748B', 'Gray']
+];
 
 // ===========================================================================
 // 1. API (Web App)
@@ -155,7 +160,6 @@ function buildPortfolio_(opts) {
   const cash = readCash_(ss, warnings);
   const categories = readCategories_(ss);
   const watchlist = readWatchlist_(ss);
-  fillMissingColors_(ss, instruments, categories);
 
   // Symbols to quote: open positions (net qty > 0) + Watchlist (deduplicated)
   const net = {};
@@ -402,43 +406,6 @@ function readSettings_(ss) {
     out[key] = values[r][1];
   }
   return out;
-}
-
-/**
- * Uzupełnia puste kolory w Instruments i Categories pierwszym wolnym kolorem z palety
- * i zapisuje go do arkusza — od tej chwili kolor jest stały i można go zmienić ręcznie.
- * Wpisane kolory nigdy nie są nadpisywane.
- */
-function fillMissingColors_(ss, instruments, categories) {
-  [
-    { list: instruments, sheet: SHEETS.INSTRUMENTS, fields: INSTR_FIELDS },
-    { list: categories, sheet: SHEETS.CATEGORIES, fields: CAT_FIELDS }
-  ].forEach(function (cfg) {
-    const missing = cfg.list.filter(function (x) { return !x.color && x.row; });
-    if (!missing.length) return;
-    try {
-      const sh = getSheetAny_(ss, cfg.sheet);
-      const col = findHeaderCol_(sh, cfg.fields, 'color');
-      if (col === -1) return;
-      const used = {};
-      cfg.list.forEach(function (x) { if (x.color) used[x.color] = true; });
-      let idx = 0;
-      missing.forEach(function (x) {
-        let pick = null;
-        for (let k = 0; k < PALETTE.length; k++) {
-          if (!used[PALETTE[k]]) { pick = PALETTE[k]; break; }
-        }
-        if (!pick) pick = PALETTE[(idx++) % PALETTE.length];
-        const cell = sh.getRange(x.row, col);
-        const curVal = cell.getValue();
-        if (curVal === '' || curVal === null) {
-          cell.setValue(pick);
-          x.color = pick;
-          used[pick] = true;
-        }
-      });
-    } catch (e) { /* zapis kolorów nigdy nie blokuje odpowiedzi API */ }
-  });
 }
 
 function normColor_(v) {
@@ -1009,6 +976,8 @@ function setupSpreadsheet() {
   formatWatchlistSheet_(watch);
   formatCategoriesSheet_(cats);
   formatInstrumentsSheet_(instr);
+  writeColorLegend_(instr, INSTR_HEADERS.length + 2, changes);
+  writeColorLegend_(cats, CAT_HEADERS.length + 2, changes);
   cash.getRange('B2:B').setNumberFormat('#,##0.00');
 
   if (settings.getLastRow() < 2) {
@@ -1233,6 +1202,33 @@ function formatWatchlistSheet_(sh) {
       SpreadsheetApp.newDataValidation().requireValueInRange(instr.getRange('A2:A'), true).setAllowInvalid(true).build());
   }
   [100, 105, 110, 360].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+}
+
+/**
+ * Wstawia legendę kolorów obok danych (kolumny: próbka, kod, nazwa).
+ * Zapisuje tylko w pustym obszarze albo tam, gdzie już jest nasza legenda — nigdy nie nadpisuje danych.
+ */
+function writeColorLegend_(sh, startCol, changes) {
+  const rows = COLOR_LEGEND.length + 1;
+  const needCols = startCol + 2;
+  if (sh.getMaxColumns() < needCols) sh.insertColumnsAfter(sh.getMaxColumns(), needCols - sh.getMaxColumns());
+  const rng = sh.getRange(1, startCol, rows, 3);
+  const vals = rng.getValues();
+  const ours = String(vals[0][0]).trim() === LEGEND_TITLE;
+  const empty = vals.every(function (r) { return r.every(function (v) { return v === '' || v === null; }); });
+  if (!ours && !empty) {
+    if (changes) changes.push(sh.getName() + ' — color legend skipped (columns next to the data are not empty)');
+    return;
+  }
+  const out = [[LEGEND_TITLE, 'Copy code', '']];
+  COLOR_LEGEND.forEach(function (c) { out.push(['', c[0], c[1]]); });
+  rng.setValues(out);
+  sh.getRange(1, startCol, 1, 3).setFontWeight('bold').setFontColor('#64748B');
+  COLOR_LEGEND.forEach(function (c, i) { sh.getRange(i + 2, startCol).setBackground(c[0]); });
+  sh.setColumnWidth(startCol, 90);
+  sh.setColumnWidth(startCol + 1, 90);
+  sh.setColumnWidth(startCol + 2, 80);
+  if (!ours && changes) changes.push(sh.getName() + ' — added color legend');
 }
 
 function formatCategoriesSheet_(sh) {
