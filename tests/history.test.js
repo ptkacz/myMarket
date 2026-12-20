@@ -114,4 +114,12 @@ describe('historia: wartość i koszt', () => {
     expect(H.symbolsNeeded(p, true)).toEqual(['BTC-USD', 'SPY']);
     expect(H.symbolsNeeded(p, false)).toEqual(['SPY']);
   });
+
+  it('słupki: puste miesiące i lata są zerami, oś jest ciągła i sięga końca zakresu', () => {
+    const ev = [{ date: '2024-11-20', amount: 50, kind: 'sell' }, { date: '2025-02-03', amount: -10, kind: 'sell' }];
+    expect(H.realizedBars(ev, 'month', null, '2025-03-15').map(b => b.key)).toEqual(['2024-11', '2024-12', '2025-01', '2025-02', '2025-03']);
+    expect(H.realizedBars(ev, 'month', null, '2025-03-15').map(b => b.amount)).toEqual([50, 0, 0, -10, 0]);
+    expect(H.realizedBars([{ date: '2022-05-01', amount: 5, kind: 'sell' }], 'year', null, '2025-06-01').map(b => b.key)).toEqual(['2022', '2023', '2024', '2025']);
+    expect(H.realizedBars([], 'year', null, null)).toEqual([]);
+  });
 });

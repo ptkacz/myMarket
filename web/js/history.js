@@ -217,13 +217,23 @@
   }
 
   /** Zrealizowany wynik pogrupowany po miesiącu (YYYY-MM) lub roku (YYYY). */
-  function realizedBars(events, by) {
+  function realizedBars(events, by, fromIso, toIso) {
     const m = new Map();
-    events.forEach(e => {
-      const k = by === 'year' ? e.date.slice(0, 4) : e.date.slice(0, 7);
-      m.set(k, (m.get(k) || 0) + e.amount);
-    });
-    return Array.from(m.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([key, amount]) => ({ key, amount }));
+    const keyOf = d => (by === 'year' ? d.slice(0, 4) : d.slice(0, 7));
+    events.forEach(e => { const k = keyOf(e.date); m.set(k, (m.get(k) || 0) + e.amount); });
+    // Puste okresy (bez sprzedaży i dywidend) pokazujemy jako zero — oś jest ciągła
+    const keys = Array.from(m.keys()).concat(fromIso ? [keyOf(fromIso)] : [], toIso ? [keyOf(toIso)] : []).sort();
+    if (!keys.length) return [];
+    const out = [];
+    let [y, mo] = keys[0].split('-').map(Number);
+    const last = keys[keys.length - 1];
+    for (let i = 0; i < 2000; i++) {
+      const k = by === 'year' ? String(y) : `${y}-${String(mo).padStart(2, '0')}`;
+      out.push({ key: k, amount: m.get(k) || 0 });
+      if (k >= last) break;
+      if (by === 'year') y++; else { mo++; if (mo > 12) { mo = 1; y++; } }
+    }
+    return out;
   }
 
   MM.history = { build, slice, realizedBars, normalizeSeries, firstTradeDate, symbolsNeeded, dayToIso, isoToDay };

@@ -162,3 +162,7 @@ body {
 }
 @keyframes sheet-up { from { transform: translateY(40%); opacity: .4; } to { transform: none; opacity: 1; } }
 .no-anim { animation: none !important; }
+
+/* Kręcące się kółko ładowania */
+.spinner { width: 1.25rem; height: 1.25rem; border-radius: 9999px; border: 2px solid rgb(226 232 240); border-top-color: rgb(15 23 42); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

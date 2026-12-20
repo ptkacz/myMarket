@@ -1,5 +1,11 @@
 # Changelog — myMarket
 
+## [1.12.1] — 2026-12-20 (poprawki karty historii, tylko frontend)
+- **Nowa nazwa i podpis karty:** „Historia portfela” + opis „Wszystkie pozycje, także zamknięte · bez gotówki · reaguje na przełącznik Crypto”.
+- **Kręcące się kółko** z napisem „Ładuję historię cen…” zamiast szarego prostokąta.
+- **Słupki zrealizowanego wyniku:** opis wyjaśnia, że to wszystkie sprzedaże (także częściowe) + dywidendy netto, inaczej niż lista Closed; puste miesiące/lata pokazują się jako zero (ciągła oś); słupki podążają za wybranym zakresem (1M…All).
+- **Podpis pod wykresem %:** TWR liczy każdy okres jednakowo, więc może się różnić od realnego zysku w %.
+
 ## [1.12.0] — 2026-12-20 (etap 4b: historia wartości portfela i wykres)
 - **Nowa karta „Wynik w czasie”** pod listą pozycji (rozwijana; dane pobierają się dopiero po rozwinięciu):
   - przełącznik **% / $** i zakresy **1M · 3M · YTD · 1Y · All**;

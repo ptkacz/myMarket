@@ -131,7 +131,7 @@
   }
 
   function barChart(bars, fmtY) {
-    if (!bars.length) return `<p class="text-xs text-slate-400 py-6 text-center">${MM.fmt.esc(T('histNoRealized'))}</p>`;
+    if (!bars.length || bars.every(b => b.amount === 0)) return `<p class="text-xs text-slate-400 py-6 text-center">${MM.fmt.esc(T('histNoRealized'))}</p>`;
     const vals = bars.map(b => b.amount).concat([0]);
     const [min, max] = scale(vals);
     const bw = (W - PL - PR) / bars.length;
@@ -164,7 +164,7 @@
     const f = MM.fmt;
     const st = ctx.getState();
     const cur = st.computed ? st.computed.base : 'USD';
-    if (ui.loading) { elBody.innerHTML = `<div class="skeleton h-[230px] w-full"></div>`; return; }
+    if (ui.loading) { elBody.innerHTML = `<div class="flex items-center justify-center gap-3 h-[230px] text-sm text-slate-400"><span class="spinner" aria-hidden="true"></span>${f.esc(T('histLoading'))}</div>`; return; }
     if (ui.error) { elBody.innerHTML = `<p class="text-sm text-rose-600 py-4">${f.esc(ui.error)}</p>`; return; }
     if (!ui.built || !ui.built.points.length) { elBody.innerHTML = `<p class="text-sm text-slate-400 py-4">${f.esc(T('histEmpty'))}</p>`; return; }
 
@@ -193,10 +193,13 @@
                  ${last.spyPct !== null ? `<span><span class="inline-block w-2.5 h-0.5 bg-amber-500 align-middle mr-1"></span>S&amp;P 500 <strong class="tabular-nums ${f.gainClass(last.spyPct)}">${f.signedPct(last.spyPct)}</strong></span>` : ''}`;
     }
 
+    // słupki podążają za wybranym zakresem (zdarzenia po dniu bazowym zakresu)
+    const barEvents = ui.range === 'ALL' ? b.realized : b.realized.filter(e => e.date > first.date);
     const barsHtml = ui.bars === 'off' ? '' : `
       <div class="mt-4 pt-3 border-t border-slate-100">
         <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">${f.esc(T('histRealizedTitle', { by: T(ui.bars === 'year' ? 'histYearly' : 'histMonthly') }))}</div>
-        ${barChart(MM.history.realizedBars(b.realized, ui.bars), fmtMoney)}
+        <p class="text-[11px] text-slate-400 mb-1">${f.esc(T('histRealizedHint'))}</p>
+        ${barChart(MM.history.realizedBars(barEvents, ui.bars, first.date, last.date), fmtMoney)}
       </div>`;
 
     const notes = [];
