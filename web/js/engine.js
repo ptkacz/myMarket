@@ -20,6 +20,7 @@
    *  (akcje — strefa giełdy w Nowym Jorku, krypto — UTC). */
   function sessionDateOf(q, isCrypto) {
     if (!q) return null;
+    if (typeof q.dailyFrom === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(q.dailyFrom)) return q.dailyFrom;
     if (typeof q.sessionDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(q.sessionDate)) return q.sessionDate;
     if (!q.regularTime) return null;
     try {
@@ -68,6 +69,7 @@
     // Symbol notowań i data sesji, do której odnosi się kurs (potrzebne do zmiany dziennej)
     const quotes = payload.quotes || {};
     const symbolFor = (ticker, assetClass) => {
+      if (payload.symbols && payload.symbols[ticker]) return payload.symbols[ticker];   // jedno źródło prawdy: backend
       const meta = instr[ticker];
       const isCrypto = (meta ? meta.assetClass : assetClass) === 'CRYPTO';
       return (meta && meta.symbol) || (isCrypto ? `${ticker}-USD` : ticker);
@@ -117,15 +119,11 @@
           priceBase = t.price / t.fxPln;
           feeBase = feeBase / t.fxPln;
         } else {
-          warnings.push({
-            level: 'warn',
-            where: `${t.source} — row ${t.row}`,
-            message: `Missing FX PLN rate for ${t.ticker} (${t.tradeDate || 'no date'}) — run myMarket → Update FX rates (NBP) or enter USD/PLN manually.`
-          });
+          warnings.push({ level: 'warn', code: 'NO_FX_PLN', where: `${t.source} — row ${t.row}`, params: { ticker: t.ticker, date: t.tradeDate || '—' } });
         }
       } else if (cur !== base && !currencyWarned.has(t.ticker + ':' + cur)) {
         currencyWarned.add(t.ticker + ':' + cur);
-        warnings.push({ level: 'warn', where: `${t.source} — ${t.ticker}`, message: `Currency ${cur} ≠ ${base} is not converted yet — result may be inaccurate.` });
+        warnings.push({ level: 'warn', code: 'CURRENCY_NOT_CONVERTED', where: `${t.source} — ${t.ticker}`, params: { cur, base } });
       }
 
       // Transakcje z dnia sesji (lub późniejsze) liczą się do zmiany dziennej
@@ -137,7 +135,7 @@
         const buyCost = t.quantity * priceBase + feeBase;
         let netQty = t.quantity - feeBtc;
         if (netQty < -EPS) {
-          warnings.push({ level: 'warn', where: `${t.source} — row ${t.row}`, message: `Fee BTC (${feeBtc}) exceeds bought quantity (${t.quantity}) for ${t.ticker}.` });
+          warnings.push({ level: 'warn', code: 'FEE_EXCEEDS_QTY', where: `${t.source} — row ${t.row}`, params: { fee: feeBtc, qty: t.quantity, ticker: t.ticker } });
           netQty = 0;
         }
         if (!c.firstDate) c.firstDate = t.tradeDate || null;
@@ -152,13 +150,13 @@
         if (isToday) { p.dayBuyCost += t.quantity * priceBase; p.dayTrades++; }
       } else {
         if (c.qty <= EPS) {
-          warnings.push({ level: 'warn', where: `${t.source} — row ${t.row}`, message: `Sale of ${t.quantity} ${t.ticker} with no open position — row ignored.` });
+          warnings.push({ level: 'warn', code: 'SALE_NO_POSITION', where: `${t.source} — row ${t.row}`, params: { qty: t.quantity, ticker: t.ticker } });
           return;
         }
         let outQty = t.quantity + feeBtc;
         let soldQty = t.quantity;
         if (outQty > c.qty + EPS) {
-          warnings.push({ level: 'warn', where: `${t.source} — row ${t.row}`, message: `Sale of ${+outQty.toFixed(8)} ${t.ticker} exceeds held quantity (${+c.qty.toFixed(8)}). Clamped to held quantity.` });
+          warnings.push({ level: 'warn', code: 'SALE_EXCEEDS_QTY', where: `${t.source} — row ${t.row}`, params: { qty: +outQty.toFixed(8), ticker: t.ticker, held: +c.qty.toFixed(8) } });
           outQty = c.qty;
           soldQty = Math.min(t.quantity, outQty);
         }
@@ -264,7 +262,7 @@
       }
 
       if (!meta) {
-        warnings.push({ level: 'info', where: 'Instrumenty', message: `Brak ${p.ticker} w zakładce „Instrumenty” — użyto domyślnej nazwy i kategorii.` });
+        warnings.push({ level: 'info', code: 'NO_INSTRUMENT', where: 'Instruments', params: { ticker: p.ticker } });
       }
       const avgCost = c.cost / c.qty;
 
@@ -283,7 +281,7 @@
       if (price === null) {
         price = avgCost;
         priceSource = 'none';
-        warnings.push({ level: 'warn', where: p.ticker, message: `Brak aktualnego kursu ${symbol} — wartość liczona po średniej cenie zakupu.` });
+        warnings.push({ level: 'warn', code: 'NO_QUOTE_AVG', where: p.ticker, params: { symbol } });
       }
 
       const value = c.qty * price;
@@ -312,6 +310,7 @@
         extended: ext,
         earnings: parseEarnings(earningsMap[symbol] || earningsMap[p.ticker]),
         marketState: q ? q.marketState : null,
+        change24h: !!(q && q.change24h),
         value,
         unrealizedPnl, unrealizedPct,
         realized: c.realized,
@@ -338,12 +337,19 @@
     const cashEntries = [];
     let cashValue = 0;
     (payload.cash || []).forEach(c => {
-      if (c.currency && c.currency !== base) {
-        warnings.push({ level: 'info', where: 'Gotówka', message: `Saldo w ${c.currency} pominięte (v1 obsługuje tylko ${base}).` });
-        return;
+      const cur = (c.currency || base).toUpperCase();
+      let amount = c.amount;
+      if (cur !== base) {
+        // Kurs z backendu: ile USD za 1 jednostkę waluty (waluta bazowa to USD)
+        const rate = base === 'USD' && payload.cashRates ? payload.cashRates[cur] : null;
+        if (!MM.fmt.isNum(rate) || rate <= 0) {
+          warnings.push({ level: 'info', code: 'CASH_SKIPPED', where: 'Cash', params: { cur, base } });
+          return;
+        }
+        amount = c.amount * rate;
       }
-      cashEntries.push(c);
-      cashValue += c.amount;
+      cashEntries.push(amount === c.amount ? c : Object.assign({}, c, { amount, originalAmount: c.amount, originalCurrency: cur }));
+      cashValue += amount;
     });
 
     // --- 4. Watchlist ---
@@ -351,7 +357,7 @@
     const watchlist = (payload.watchlist || []).map(w => {
       const meta = instr[w.ticker] || null;
       const isCrypto = w.ticker.includes('-USD') || (meta ? meta.assetClass === 'CRYPTO' : false);
-      const symbol = w.ticker.includes('-') ? w.ticker : ((meta && meta.symbol) || (isCrypto ? `${w.ticker}-USD` : w.ticker));
+      const symbol = (payload.symbols && payload.symbols[w.ticker]) || (w.ticker.includes('-') ? w.ticker : ((meta && meta.symbol) || (isCrypto ? `${w.ticker}-USD` : w.ticker)));
       const q = quotes[symbol] || quotes[w.ticker] || null;
 
       let price = null, priceSource = 'none';
@@ -440,7 +446,7 @@
 
     return {
       base,
-      portfolioName: (payload.portfolio && payload.portfolio.name) || 'Mój portfel',
+      portfolioName: (payload.portfolio && payload.portfolio.name) || MM.i18n.t('myPortfolio'),
       positions, closed, watchlist, watchlistHits, watchlistAnyExtended,
       cash: { value: cashValue, entries: cashEntries, color: CASH_COLOR },
       catColors,

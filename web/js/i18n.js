@@ -106,6 +106,26 @@
       footerAll: 'Portfolio: {v} · Total P/L: {p}',
       footerClosed: 'Realized P/L: {p} ({pct})',
       sheetWarnings: 'Sheet notices ({n})',
+      myPortfolio: 'My portfolio',
+      w_NO_FX_PLN: 'Missing FX PLN rate for {ticker} ({date}) — run myMarket → Update FX rates (NBP) or enter USD/PLN manually.',
+      w_CURRENCY_NOT_CONVERTED: 'Currency {cur} ≠ {base} is not converted — result may be inaccurate.',
+      w_FEE_EXCEEDS_QTY: 'Fee BTC ({fee}) exceeds bought quantity ({qty}) for {ticker}.',
+      w_SALE_NO_POSITION: 'Sale of {qty} {ticker} with no open position — row ignored.',
+      w_SALE_EXCEEDS_QTY: 'Sale of {qty} {ticker} exceeds held quantity ({held}). Clamped to held quantity.',
+      w_NO_INSTRUMENT: '{ticker} is missing in the Instruments sheet — default name and category used.',
+      w_NO_QUOTE_AVG: 'No current quote for {symbol} — value uses the average purchase price.',
+      w_CASH_SKIPPED: 'Cash in {cur} skipped — no exchange rate to {base}.',
+      w_SKIPPED_ROW: 'Row skipped — invalid or missing: {fields}.',
+      w_NO_TRADE_DATE: 'Trade Date is empty — the order of transactions may be wrong.',
+      w_DUPLICATE_TICKER: 'Duplicate ticker {ticker} — first entry used.',
+      w_NO_QUOTE: 'No quote found for symbol {symbol} — check Quote Symbol or ticker.',
+      w_NO_CASH_RATE: 'No exchange rate for cash in {currency} — balance skipped.',
+      w_FX_FETCH_FAILED: 'Could not fetch NBP USD/PLN rate for {date} — enter FX PLN manually.',
+      err_timeout: 'API response timed out (25 s). Try again.',
+      err_network: 'No connection to the API. Check your internet or the Web App address.',
+      err_http: 'API returned HTTP error {status}.',
+      err_notJson: 'API did not return JSON. Make sure the deployment allows access for “Anyone” and the URL ends with /exec.',
+      hrChange24h: '24h',
 
       // Details & tooltip
       hintDefault: 'Hover or tap a chart slice or list item to view details.',
@@ -336,6 +356,26 @@
       footerAll: 'Portfel: {v} · Łącznie: {p}',
       footerClosed: 'Wynik zrealizowany: {p} ({pct})',
       sheetWarnings: 'Uwagi z arkusza ({n})',
+      myPortfolio: 'Mój portfel',
+      w_NO_FX_PLN: 'Brak kursu FX PLN dla {ticker} ({date}) — uruchom myMarket → Update FX rates (NBP) albo wpisz USD/PLN ręcznie.',
+      w_CURRENCY_NOT_CONVERTED: 'Waluta {cur} ≠ {base} nie jest przeliczana — wynik może być niedokładny.',
+      w_FEE_EXCEEDS_QTY: 'Opłata BTC ({fee}) przekracza kupioną ilość ({qty}) dla {ticker}.',
+      w_SALE_NO_POSITION: 'Sprzedaż {qty} {ticker} bez otwartej pozycji — wiersz pominięty.',
+      w_SALE_EXCEEDS_QTY: 'Sprzedaż {qty} {ticker} przekracza posiadaną ilość ({held}). Ograniczono do posiadanej ilości.',
+      w_NO_INSTRUMENT: 'Brak {ticker} w zakładce Instruments — użyto domyślnej nazwy i kategorii.',
+      w_NO_QUOTE_AVG: 'Brak aktualnego kursu {symbol} — wartość liczona po średniej cenie zakupu.',
+      w_CASH_SKIPPED: 'Gotówka w {cur} pominięta — brak kursu do {base}.',
+      w_SKIPPED_ROW: 'Wiersz pominięty — brakujące lub błędne pola: {fields}.',
+      w_NO_TRADE_DATE: 'Trade Date jest pusta — kolejność transakcji może być błędna.',
+      w_DUPLICATE_TICKER: 'Zduplikowany ticker {ticker} — użyto pierwszego wpisu.',
+      w_NO_QUOTE: 'Nie znaleziono kursu dla symbolu {symbol} — sprawdź Quote Symbol lub ticker.',
+      w_NO_CASH_RATE: 'Brak kursu wymiany dla gotówki w {currency} — saldo pominięte.',
+      w_FX_FETCH_FAILED: 'Nie udało się pobrać kursu NBP USD/PLN z dnia {date} — wpisz FX PLN ręcznie.',
+      err_timeout: 'Przekroczono czas odpowiedzi API (25 s). Spróbuj ponownie.',
+      err_network: 'Brak połączenia z API. Sprawdź internet lub adres Web App.',
+      err_http: 'API zwróciło błąd HTTP {status}.',
+      err_notJson: 'API nie zwróciło JSON. Upewnij się, że wdrożenie ma dostęp „Każdy” i URL kończy się na /exec.',
+      hrChange24h: '24h',
 
       // Details & tooltip
       hintDefault: 'Najedź lub dotknij segment wykresu albo pozycję z listy, aby sprawdzić szczegóły.',
@@ -480,5 +520,7 @@
     return str.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? vars[k] : `{${k}}`));
   }
 
-  MM.i18n = { getLang, setLang, t };
+  const has = key => !!((DICT[currentLang] && DICT[currentLang][key]) || DICT.en[key]);
+
+  MM.i18n = { getLang, setLang, t, has };
 })(window.MM = window.MM || {});

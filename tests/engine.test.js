@@ -69,7 +69,7 @@ describe('cykle pozycji', () => {
     const r = compute({ transactions: [tx('2025-01-02', 'SELL', 'AAA', 1, 100)] });
     expect(r.closed).toHaveLength(0);
     expect(r.positions).toHaveLength(0);
-    expect(r.warnings.some(w => /no open position/.test(w.message))).toBe(true);
+    expect(r.warnings.some(w => w.code === 'SALE_NO_POSITION')).toBe(true);
   });
 
   it('sprzedaż większa niż stan jest przycinana do posiadanej ilości', () => {
@@ -201,5 +201,37 @@ describe('kolory', () => {
     const r = mk(100, 100);
     expect(r.categoryColor('Tech')).toBe(r.categoryColor('Tech'));
     expect(MM.engine.PALETTE).toContain(r.categoryColor('Tech'));
+  });
+});
+
+describe('etap 3a: symbole, gotówka, ostrzeżenia', () => {
+  const MM = loadMM('en');
+  const base = { portfolio: { baseCurrency: 'USD' }, instruments: [], categories: [], watchlist: [], earnings: {} };
+
+  it('używa mapy symbols z backendu', () => {
+    const r = MM.engine.compute({
+      ...base, symbols: { BRK: 'BRK-B' },
+      transactions: [tx('2025-01-02', 'BUY', 'BRK', 1, 400)],
+      quotes: { 'BRK-B': quote(450, 440) }
+    });
+    expect(r.positions[0].price).toBe(450);
+  });
+
+  it('gotówka w PLN jest przeliczana kursem z backendu, a brak kursu daje ostrzeżenie', () => {
+    const r = MM.engine.compute({ ...base, transactions: [], quotes: {}, cash: [{ currency: 'USD', amount: 100 }, { currency: 'PLN', amount: 400 }], cashRates: { PLN: 0.25 } });
+    expect(r.cash.value).toBeCloseTo(200);
+    const r2 = MM.engine.compute({ ...base, transactions: [], quotes: {}, cash: [{ currency: 'PLN', amount: 400 }], cashRates: {} });
+    expect(r2.cash.value).toBe(0);
+    expect(r2.warnings.find(w => w.code === 'CASH_SKIPPED').params.cur).toBe('PLN');
+  });
+
+  it('ostrzeżenia silnika mają kod i parametry (tłumaczone w UI)', () => {
+    const r = MM.engine.compute({ ...base, transactions: [tx('2025-01-02', 'SELL', 'AAA', 1, 10)], quotes: {} });
+    expect(r.warnings.find(w => w.code === 'SALE_NO_POSITION').params.ticker).toBe('AAA');
+    expect(MM.i18n.has('w_SALE_NO_POSITION')).toBe(true);
+  });
+
+  it('dailyFrom ma pierwszeństwo przy ustalaniu początku okresu zmiany', () => {
+    expect(MM.engine.sessionDateOf({ dailyFrom: '2025-03-04', sessionDate: '2025-03-05' }, true)).toBe('2025-03-04');
   });
 });

@@ -10,7 +10,7 @@
  */
 
 const API_VERSION = 1;
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.9.0';
 
 const SHEETS = {
   START: 'Start',
@@ -150,12 +150,43 @@ function getSheetAny_(ss, name) {
   return ss.getSheetByName(name) || (LEGACY_SHEETS[name] ? ss.getSheetByName(LEGACY_SHEETS[name]) : null);
 }
 
+/** Ostrzeżenie z kodem i parametrami (frontend tłumaczy je na wybrany język; `message` to angielski zapas). */
+function warn_(warnings, level, code, where, params, message) {
+  warnings.push({ level: level, code: code, where: where, params: params || {}, message: message });
+}
+
+/**
+ * JEDEN wybór symbolu notowań dla tickera (frontend dostaje gotową mapę `symbols`):
+ * 1) Quote Symbol z Instruments, 2) ticker z myślnikiem spoza Instruments (np. BTC-USD) bez zmian,
+ * 3) krypto → TICKER-USD, 4) sam ticker.
+ */
+function resolveSymbol_(ticker, instr, isCrypto) {
+  if (instr && instr.symbol) return instr.symbol;
+  if (!instr && ticker.indexOf('-') !== -1) return ticker;
+  return isCrypto ? ticker + '-USD' : ticker;
+}
+
+// Waluty, których para z USD notowana jest jako XXXUSD=X (USD za 1 jednostkę); pozostałe jako USDXXX=X
+const CASH_MAJORS = { EUR: 1, GBP: 1, AUD: 1, NZD: 1 };
+
+function cashPairSymbol_(cur) {
+  return CASH_MAJORS[cur] ? cur + 'USD=X' : 'USD' + cur + '=X';
+}
+
+/** Ile USD kosztuje 1 jednostka waluty `cur` (null gdy brak kursu). */
+function cashRateToUsd_(cur, q) {
+  if (!q || !(q.regular > 0)) return null;
+  return CASH_MAJORS[cur] ? q.regular : 1 / q.regular;
+}
+
 function buildPortfolio_(opts) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const tz = ss.getSpreadsheetTimeZone();
   const warnings = [];
+  const fresh = !!(opts && opts.fresh);
 
   const settings = readSettings_(ss);
+  const base = String(settings[SETTING_KEYS.BASE] || 'USD').toUpperCase();
   const instruments = readInstruments_(ss, warnings);
   const transactions = readTransactions_(ss, SHEETS.STOCKS, 'STOCK', tz, warnings)
     .concat(readTransactions_(ss, SHEETS.CRYPTO, 'CRYPTO', tz, warnings));
@@ -164,15 +195,26 @@ function buildPortfolio_(opts) {
   const categories = readCategories_(ss);
   const watchlist = readWatchlist_(ss);
 
-  // Symbols to quote: open positions (net qty > 0) + Watchlist (deduplicated)
+  const instrByTicker = {};
+  instruments.forEach(function (i) { instrByTicker[i.ticker] = i; });
+  const cryptoTickers = {};
+  transactions.forEach(function (t) { if (t.assetClass === 'CRYPTO') cryptoTickers[t.ticker] = true; });
+  const isCryptoTicker = function (ticker) {
+    const i = instrByTicker[ticker];
+    return i ? i.assetClass === 'CRYPTO' : (!!cryptoTickers[ticker] || ticker.indexOf('-USD') !== -1);
+  };
+  const stockLike = function (ticker) {
+    const i = instrByTicker[ticker];
+    return i ? i.assetClass === 'STOCK' : !isCryptoTicker(ticker);
+  };
+
+  // Net quantity per ticker → open positions
   const net = {};
   transactions.forEach(function (t) {
     const feeBtc = t.feeBtc || 0;
     const delta = t.type === 'BUY' ? Math.max(0, t.quantity - feeBtc) : -(t.quantity + feeBtc);
     net[t.ticker] = (net[t.ticker] || 0) + delta;
   });
-  const instrByTicker = {};
-  instruments.forEach(function (i) { instrByTicker[i.ticker] = i; });
 
   // Tickery z transakcjami z ostatnich 7 dni — kurs potrzebny do zmiany dziennej także
   // dla pozycji zamkniętych dzisiaj
@@ -180,32 +222,58 @@ function buildPortfolio_(opts) {
   const recent = {};
   transactions.forEach(function (t) { if (t.tradeDate && t.tradeDate >= recentIso) recent[t.ticker] = true; });
 
+  // Symbole do notowań: otwarte (i niedawno zamknięte) pozycje + Watchlist (bez duplikatów)
+  const symbolsMap = {};
   const symbols = [];
   const stockSymbols = [];
+  const register = function (ticker) {
+    const sym = resolveSymbol_(ticker, instrByTicker[ticker], isCryptoTicker(ticker));
+    symbolsMap[ticker] = sym;
+    if (symbols.indexOf(sym) === -1) symbols.push(sym);
+    return sym;
+  };
   Object.keys(net).forEach(function (ticker) {
     const isOpen = net[ticker] > 1e-9;
     if (!isOpen && !recent[ticker]) return;
-    const instr = instrByTicker[ticker];
-    const sym = quoteSymbol_(instr, ticker, transactions);
-    if (symbols.indexOf(sym) === -1) symbols.push(sym);
-    const cls = instr ? instr.assetClass : (transactions.some(function (t) { return t.ticker === ticker && t.assetClass === 'CRYPTO'; }) ? 'CRYPTO' : 'STOCK');
-    if (isOpen && cls === 'STOCK' && stockSymbols.indexOf(sym) === -1) stockSymbols.push(sym);
+    const sym = register(ticker);
+    if (isOpen && stockLike(ticker) && stockSymbols.indexOf(sym) === -1) stockSymbols.push(sym);
   });
-
   watchlist.forEach(function (w) {
-    const instr = instrByTicker[w.ticker];
-    const isCrypto = (w.ticker.indexOf('-USD') !== -1) || (instr && instr.assetClass === 'CRYPTO');
-    const sym = w.ticker.indexOf('-') !== -1 ? w.ticker : ((instr && instr.symbol) || (isCrypto ? w.ticker + '-USD' : w.ticker));
-    if (symbols.indexOf(sym) === -1) symbols.push(sym);
-    if (!isCrypto && (!instr || instr.assetClass === 'STOCK') && stockSymbols.indexOf(sym) === -1) stockSymbols.push(sym);
+    const sym = register(w.ticker);
+    if (stockLike(w.ticker) && stockSymbols.indexOf(sym) === -1) stockSymbols.push(sym);
   });
 
-  const quotes = symbols.length ? getQuotes_(symbols, !!(opts && opts.fresh)) : {};
+  // Gotówka w innych walutach → kursy walut do USD (tylko dla waluty bazowej USD)
+  const cashPairs = {};
+  if (base === 'USD') {
+    cash.forEach(function (c) {
+      if (c.currency && c.currency !== 'USD' && !cashPairs[c.currency]) {
+        const sym = cashPairSymbol_(c.currency);
+        cashPairs[c.currency] = sym;
+        if (symbols.indexOf(sym) === -1) symbols.push(sym);
+      }
+    });
+  }
+
+  const quotes = symbols.length ? getQuotes_(symbols, fresh) : {};
+  const cashSymbolSet = {};
+  Object.keys(cashPairs).forEach(function (c) { cashSymbolSet[cashPairs[c]] = true; });
+
+  const cashRates = {};
+  Object.keys(cashPairs).forEach(function (c) {
+    const rate = cashRateToUsd_(c, quotes[cashPairs[c]]);
+    if (rate !== null) cashRates[c] = round_(rate, 6);
+    else warn_(warnings, 'warn', 'NO_CASH_RATE', SHEETS.CASH, { currency: c }, 'No exchange rate for cash in ' + c + ' — balance skipped.');
+  });
+  // Pary walutowe służą tylko do przeliczeń gotówki — nie wysyłamy ich jako notowań
+  Object.keys(cashSymbolSet).forEach(function (sym) { delete quotes[sym]; });
+
   symbols.forEach(function (s) {
-    if (!quotes[s]) warnings.push({ level: 'warn', where: SHEETS.INSTRUMENTS, message: 'No quote found for symbol ' + s + ' — check Quote Symbol or ticker.' });
+    if (cashSymbolSet[s]) return;
+    if (!quotes[s]) warn_(warnings, 'warn', 'NO_QUOTE', SHEETS.INSTRUMENTS, { symbol: s }, 'No quote found for symbol ' + s + ' — check Quote Symbol or ticker.');
   });
 
-  const earnings = stockSymbols.length ? getEarnings_(stockSymbols, !!(opts && opts.fresh)) : {};
+  const earnings = stockSymbols.length ? getEarnings_(stockSymbols, fresh) : {};
 
   return {
     apiVersion: API_VERSION,
@@ -213,24 +281,19 @@ function buildPortfolio_(opts) {
     generatedAt: new Date().toISOString(),
     portfolio: {
       name: settings[SETTING_KEYS.NAME] || 'My Portfolio',
-      baseCurrency: String(settings[SETTING_KEYS.BASE] || 'USD').toUpperCase()
+      baseCurrency: base
     },
     instruments: instruments,
     transactions: transactions,
     cash: cash,
+    cashRates: cashRates,
     categories: categories,
     watchlist: watchlist,
+    symbols: symbolsMap,
     quotes: quotes,
     earnings: earnings,
     warnings: warnings
   };
-}
-
-function quoteSymbol_(instr, ticker, transactions) {
-  if (instr && instr.symbol) return instr.symbol;
-  const isCrypto = (instr && instr.assetClass === 'CRYPTO') ||
-    transactions.some(function (t) { return t.ticker === ticker && t.assetClass === 'CRYPTO'; });
-  return isCrypto ? ticker + '-USD' : ticker;
 }
 
 // ===========================================================================
@@ -260,18 +323,69 @@ function readTable_(ss, name, fieldMap) {
   return rows;
 }
 
+/**
+ * Liczba z komórki: obsługuje liczby oraz tekst, np. „1 234,56”, „1,234.56”, „1.234,56”, „1.234.567”.
+ * Gdy są oba separatory, dziesiętnym jest ten OSTATNI; pojedynczy przecinek traktujemy jako dziesiętny.
+ */
 function num_(v) {
   if (typeof v === 'number') return isFinite(v) ? v : null;
   if (v === null || v === undefined || v === '') return null;
-  const s = String(v).replace(/[\s\u00A0]/g, '').replace(',', '.').replace(/[^0-9.\-]/g, '');
+  let s = String(v).replace(/[\s\u00A0\u202F]/g, '').replace(/[^0-9.,\-+]/g, '');
+  if (!/\d/.test(s)) return null;
+  const neg = s.charAt(0) === '-';
+  s = s.replace(/[+\-]/g, '');
+  const lastComma = s.lastIndexOf(',');
+  const lastDot = s.lastIndexOf('.');
+  if (lastComma > -1 && lastDot > -1) {
+    const dec = lastComma > lastDot ? ',' : '.';
+    const thousands = dec === ',' ? '.' : ',';
+    s = s.split(thousands).join('').replace(dec, '.');
+  } else if (lastComma > -1) {
+    s = (s.split(',').length > 2) ? s.split(',').join('') : s.replace(',', '.');
+  } else if (lastDot > -1 && s.split('.').length > 2) {
+    s = s.split('.').join('');
+  }
   const n = parseFloat(s);
-  return isFinite(n) ? n : null;
+  return isFinite(n) ? (neg ? -n : n) : null;
+}
+
+function isoFromParts_(y, m, d) {
+  if (!(y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return y + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d;
+}
+
+/**
+ * Data z komórki → { iso, empty, invalid }. Rozpoznaje daty arkusza, numer seryjny oraz tekst:
+ * 2026-01-15, 15.01.2026, 15/01/2026, 15-01-2026 (kolejność dzień-miesiąc-rok).
+ */
+function parseDate_(v, tz) {
+  if (v instanceof Date) {
+    if (isNaN(v.getTime())) return { iso: null, empty: false, invalid: true };
+    return { iso: Utilities.formatDate(v, tz, 'yyyy-MM-dd'), empty: false, invalid: false };
+  }
+  if (v === null || v === undefined || String(v).trim() === '') return { iso: null, empty: true, invalid: false };
+  if (typeof v === 'number') {
+    if (v > 20000 && v < 80000) {  // numer seryjny arkusza (dni od 1899-12-30)
+      const dt = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
+      return { iso: dt.toISOString().slice(0, 10), empty: false, invalid: false };
+    }
+    return { iso: null, empty: false, invalid: true };
+  }
+  const t = String(v).trim();
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/.exec(t);
+  let iso = null;
+  if (m) iso = isoFromParts_(+m[1], +m[2], +m[3]);
+  else if ((m = /^(\d{1,2})[.\/\-](\d{1,2})[.\/\-](\d{4}|\d{2})\.?$/.exec(t))) {
+    const y = m[3].length === 2 ? 2000 + (+m[3]) : +m[3];
+    iso = isoFromParts_(y, +m[2], +m[1]);
+  }
+  return iso ? { iso: iso, empty: false, invalid: false } : { iso: null, empty: false, invalid: true };
 }
 
 function date_(v, tz) {
-  if (v instanceof Date && !isNaN(v.getTime())) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
-  if (v === null || v === undefined || v === '') return null;
-  return String(v).trim();
+  return parseDate_(v, tz).iso;
 }
 
 function txType_(v) {
@@ -297,21 +411,28 @@ function readTransactions_(ss, sheetName, assetClass, tz, warnings) {
     const type = txType_(r.type);
     const quantity = num_(r.quantity);
     const price = num_(r.price);
+    const trade = parseDate_(r.tradeDate, tz);
+    const settle = parseDate_(r.settleDate, tz);
     const missing = [];
     if (!ticker) missing.push('Ticker');
     if (!type) missing.push('Type (BUY/SELL)');
     if (!(quantity > 0)) missing.push('Quantity');
     if (price === null || price < 0) missing.push('Price');
+    if (trade.invalid) missing.push('Trade Date (use e.g. 2026-01-15 or 15.01.2026)');
     if (missing.length) {
-      warnings.push({ level: 'warn', where: sheetName + ' — row ' + r._row, message: 'Skipped row, missing/invalid: ' + missing.join(', ') });
+      warn_(warnings, 'warn', 'SKIPPED_ROW', sheetName + ' — row ' + r._row, { fields: missing.join(', ') },
+        'Skipped row, missing/invalid: ' + missing.join(', '));
       return;
+    }
+    if (trade.empty) {
+      warn_(warnings, 'warn', 'NO_TRADE_DATE', sheetName + ' — row ' + r._row, {}, 'Trade Date is empty — the order of transactions may be wrong.');
     }
     out.push({
       source: sheetName,
       row: r._row,
       assetClass: assetClass,
-      tradeDate: date_(r.tradeDate, tz),
-      settleDate: date_(r.settleDate, tz),
+      tradeDate: trade.iso,
+      settleDate: settle.invalid ? null : settle.iso,
       type: type,
       ticker: ticker,
       quantity: quantity,
@@ -334,7 +455,7 @@ function readInstruments_(ss, warnings) {
     const ticker = String(r.ticker || '').trim().toUpperCase();
     if (!ticker) return;
     if (seen[ticker]) {
-      warnings.push({ level: 'info', where: SHEETS.INSTRUMENTS + ' — row ' + r._row, message: 'Duplicate ticker ' + ticker + ' — first entry used.' });
+      warn_(warnings, 'info', 'DUPLICATE_TICKER', SHEETS.INSTRUMENTS + ' — row ' + r._row, { ticker: ticker }, 'Duplicate ticker ' + ticker + ' — first entry used.');
       return;
     }
     seen[ticker] = true;
@@ -421,16 +542,65 @@ function normColor_(v) {
 // 3. QUOTES (Yahoo Finance → fallback GOOGLEFINANCE) + cache
 // ===========================================================================
 
+const QUOTE_PREFIX = 'q2_';
+
+function nowSec_() {
+  return Math.floor(Date.now() / 1000);
+}
+
+function round_(v, d) {
+  if (typeof v !== 'number' || !isFinite(v)) return null;
+  const f = Math.pow(10, d);
+  return Math.round(v * f) / f;
+}
+
+function first_() {
+  for (let i = 0; i < arguments.length; i++) {
+    if (arguments[i] !== undefined && arguments[i] !== null) return arguments[i];
+  }
+  return null;
+}
+
+/**
+ * Status rynku LICZONY przy każdym zapytaniu z zapamiętanych godzin sesji (nie jest zamrażany w cache).
+ */
+function marketStateOf_(q, now) {
+  if (!q) return null;
+  if (q.source === 'googlefinance') return 'UNKNOWN';
+  if (q.isCrypto) return 'OPEN_24H';
+  const p = q.periods;
+  if (p && p.pre && p.regular && p.post) {
+    if (now >= p.pre[0] && now < p.pre[1]) return 'PRE';
+    if (now >= p.regular[0] && now < p.regular[1]) return 'REGULAR';
+    if (now >= p.post[0] && now < p.post[1]) return 'POST';
+  }
+  return 'CLOSED';
+}
+
+/**
+ * Czas życia kursu w cache: 60 s gdy rynek aktywny (także krypto 24/7); gdy zamknięty — do 15 min,
+ * ale krócej, jeśli pre-market otwiera się wcześniej (żeby po otwarciu nie pokazywać starego kursu).
+ */
+function quoteTtl_(q, now) {
+  const st = marketStateOf_(q, now);
+  if (st !== 'CLOSED' && st !== 'UNKNOWN') return 60;
+  const p = q.periods;
+  if (p && p.pre && now < p.pre[0]) return Math.max(60, Math.min(900, p.pre[0] - now));
+  return 900;
+}
+
 function getQuotes_(symbols, fresh) {
   const cache = CacheService.getScriptCache();
   const result = {};
   let missing = [];
 
   if (!fresh) {
-    const cached = cache.getAll(symbols.map(function (s) { return 'q_' + s; }));
+    const cached = cache.getAll(symbols.map(function (s) { return QUOTE_PREFIX + s; }));
     symbols.forEach(function (s) {
-      const c = cached['q_' + s];
-      if (c) result[s] = JSON.parse(c); else missing.push(s);
+      const c = cached[QUOTE_PREFIX + s];
+      let parsed = null;
+      if (c) { try { parsed = JSON.parse(c); } catch (e) { parsed = null; } }
+      if (parsed) result[s] = parsed; else missing.push(s);
     });
   } else {
     missing = symbols.slice();
@@ -438,23 +608,33 @@ function getQuotes_(symbols, fresh) {
 
   if (missing.length) {
     const fetched = fetchYahoo_(missing);
-    const toCache = {};
-    let anyOpen = false;
+    const now = nowSec_();
+    const byTtl = {};
     missing.forEach(function (s) {
       const q = fetched[s];
       if (!q) return;
       result[s] = q;
-      toCache['q_' + s] = JSON.stringify(q);
-      if (q.marketState !== 'CLOSED') anyOpen = true;
+      const ttl = quoteTtl_(q, now);
+      if (!byTtl[ttl]) byTtl[ttl] = {};
+      byTtl[ttl][QUOTE_PREFIX + s] = JSON.stringify(q);
     });
-    if (Object.keys(toCache).length) cache.putAll(toCache, anyOpen ? 60 : 900);
+    Object.keys(byTtl).forEach(function (ttl) {
+      try { cache.putAll(byTtl[ttl], Number(ttl)); } catch (e) { /* cache write never blocks */ }
+    });
 
     const still = missing.filter(function (s) { return !result[s]; });
     if (still.length) {
-      const gf = fetchGoogleFinance_(still);
+      const gf = getGoogleFinanceQuotes_(still, symbols);
       still.forEach(function (s) { if (gf[s]) result[s] = gf[s]; });
     }
   }
+
+  // Formuły GOOGLEFINANCE dla wszystkich symboli są trzymane „na zapas” (gdy Yahoo przestanie działać,
+  // wartości są już policzone). Synchronizacja dzieje się tylko przy zmianie listy symboli.
+  try { syncQuotesSheet_(symbols); } catch (e) { /* zapas nie może blokować odpowiedzi */ }
+
+  const now2 = nowSec_();
+  Object.keys(result).forEach(function (s) { result[s].marketState = marketStateOf_(result[s], now2); });
   return result;
 }
 
@@ -463,7 +643,7 @@ function fetchYahoo_(symbols) {
   const reqs = symbols.map(function (s) {
     return {
       url: 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) +
-        '?range=1d&interval=5m&includePrePost=true',
+        '?range=2d&interval=5m&includePrePost=true',
       muteHttpExceptions: true,
       headers: { 'User-Agent': 'Mozilla/5.0 (myMarket portfolio dashboard)' }
     };
@@ -485,23 +665,14 @@ function fetchYahoo_(symbols) {
   return out;
 }
 
-function round_(v, d) {
-  if (typeof v !== 'number' || !isFinite(v)) return null;
-  const f = Math.pow(10, d);
-  return Math.round(v * f) / f;
-}
-
-function first_() {
-  for (let i = 0; i < arguments.length; i++) {
-    if (arguments[i] !== undefined && arguments[i] !== null) return arguments[i];
-  }
-  return null;
-}
-
 function parseYahooChart_(r) {
   const m = r.meta || {};
-  const now = Math.floor(Date.now() / 1000);
+  const now = nowSec_();
   const isCrypto = m.instrumentType === 'CRYPTOCURRENCY';
+  const ts = r.timestamp || [];
+  const quote = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
+  const closes = quote.close || [];
+
   const q = {
     symbol: m.symbol,
     currency: m.currency || null,
@@ -511,18 +682,35 @@ function parseYahooChart_(r) {
     sessionDate: m.regularMarketTime
       ? Utilities.formatDate(new Date(m.regularMarketTime * 1000), isCrypto ? 'UTC' : (m.exchangeTimezoneName || 'America/New_York'), 'yyyy-MM-dd')
       : null,
+    dailyFrom: null,
     previousClose: round_(first_(m.chartPreviousClose, m.previousClose), 6),
+    change24h: false,
     pre: null, preTime: null,
     post: null, postTime: null,
-    marketState: isCrypto ? 'OPEN_24H' : 'CLOSED',
+    isCrypto: isCrypto,
+    periods: null,
+    marketState: null,   // wyliczany przy każdym zapytaniu (marketStateOf_)
     source: 'yahoo',
     fetchedAt: now
   };
 
-  if (!isCrypto) {
-    const ts = r.timestamp || [];
-    const quote = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
-    const closes = quote.close || [];
+  const cp = m.currentTradingPeriod;
+  if (cp && cp.pre && cp.regular && cp.post) {
+    q.periods = { pre: [cp.pre.start, cp.pre.end], regular: [cp.regular.start, cp.regular.end], post: [cp.post.start, cp.post.end] };
+  }
+
+  if (isCrypto) {
+    // Krypto: zmiana z ostatnich 24 godzin (cena sprzed dokładnie 24 h), nie od północy UTC
+    const target = now - 86400;
+    for (let j = ts.length - 1; j >= 0; j--) {
+      if (ts[j] <= target && closes[j] !== null && closes[j] !== undefined) {
+        q.previousClose = round_(closes[j], 6);
+        q.change24h = true;
+        break;
+      }
+    }
+    q.dailyFrom = Utilities.formatDate(new Date(target * 1000), 'UTC', 'yyyy-MM-dd');
+  } else {
     let i = ts.length - 1;
     while (i >= 0 && (closes[i] === null || closes[i] === undefined)) i--;
     if (i >= 0 && q.regularTime && ts[i] > q.regularTime + 60) {
@@ -534,74 +722,131 @@ function parseYahooChart_(r) {
         q.pre = round_(closes[i], 6); q.preTime = ts[i];
       }
     }
-    const p = m.currentTradingPeriod;
-    if (p && p.pre && p.regular && p.post) {
-      if (now >= p.pre.start && now < p.pre.end) q.marketState = 'PRE';
-      else if (now >= p.regular.start && now < p.regular.end) q.marketState = 'REGULAR';
-      else if (now >= p.post.start && now < p.post.end) q.marketState = 'POST';
-    }
   }
   return q;
 }
 
-function fetchGoogleFinance_(symbols) {
-  const out = {};
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+// --- Zapas: GOOGLEFINANCE (ukryta zakładka _Quotes z formułami na stałe) ---------------------------
+
+function gfSymbol_(s) {
+  let m = /^([A-Z]+)-([A-Z]{3})$/.exec(s);
+  if (m) return 'CURRENCY:' + m[1] + m[2];
+  m = /^([A-Z]{3})([A-Z]{3})=X$/.exec(s);
+  return m ? 'CURRENCY:' + m[1] + m[2] : s;
+}
+
+function getQuotesSheet_(ss, create) {
   let sh = getSheetAny_(ss, SHEETS.QUOTES);
-  if (!sh) {
+  if (!sh && create) {
     sh = ss.insertSheet(SHEETS.QUOTES);
     sh.getRange(1, 1, 1, 4).setValues([['Symbol', 'GOOGLEFINANCE Symbol', 'Price', 'Prev Close']]).setFontWeight('bold');
     sh.hideSheet();
   }
-  let data = sh.getDataRange().getValues();
-  const index = {};
-  for (let r = 1; r < data.length; r++) if (data[r][0]) index[data[r][0]] = r + 1;
+  return sh;
+}
+
+/** Dopisuje brakujące wiersze z formułami i usuwa symbole, których już nie ma w portfelu ani na Watchliście. */
+function syncQuotesSheet_(symbols) {
+  const cache = CacheService.getScriptCache();
+  const sig = symbols.slice().sort().join(',');
+  if (cache.get('gf_set') === sig) return false;
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = getQuotesSheet_(ss, true);
+  const data = sh.getDataRange().getValues();
+  const wanted = {};
+  symbols.forEach(function (s) { wanted[s] = true; });
+
+  // sprzątanie od dołu (indeksy wierszy nie przesuwają się)
+  for (let r = data.length - 1; r >= 1; r--) {
+    const sym = String(data[r][0] || '');
+    if (sym && !wanted[sym]) sh.deleteRow(r + 1);
+  }
+  const present = {};
+  sh.getDataRange().getValues().forEach(function (row, i) { if (i > 0 && row[0]) present[row[0]] = true; });
 
   let added = false;
   symbols.forEach(function (s) {
-    if (index[s]) return;
+    if (present[s]) return;
     const row = Math.max(sh.getLastRow(), 1) + 1;
     sh.getRange(row, 1, 1, 2).setValues([[s, gfSymbol_(s)]]);
     sh.getRange(row, 3, 1, 2).setFormulas([[
       '=IFERROR(GOOGLEFINANCE(B' + row + ',"price"),"")',
       '=IFERROR(GOOGLEFINANCE(B' + row + ',"closeyest"),"")'
     ]]);
-    index[s] = row;
     added = true;
   });
-  if (added) {
-    SpreadsheetApp.flush();
-    Utilities.sleep(2000);
-  }
-  data = sh.getDataRange().getValues();
-  const now = Math.floor(Date.now() / 1000);
-  symbols.forEach(function (s) {
-    const row = data[index[s] - 1];
-    if (!row) return;
-    const price = num_(row[2]);
-    if (price === null) return;
+  if (added) SpreadsheetApp.flush();
+  cache.put('gf_set', sig, 21600);
+  return added;
+}
+
+function readGoogleFinanceRows_(sh) {
+  const out = {};
+  const data = sh.getDataRange().getValues();
+  const now = nowSec_();
+  for (let r = 1; r < data.length; r++) {
+    const s = data[r][0];
+    const price = num_(data[r][2]);
+    if (!s || price === null) continue;
     out[s] = {
-      symbol: s, currency: null, regular: price, regularTime: now,
-      previousClose: num_(row[3]), pre: null, preTime: null, post: null, postTime: null,
-      marketState: 'UNKNOWN', source: 'googlefinance', fetchedAt: now
+      symbol: s, currency: null, regular: price, regularTime: now, sessionDate: null, dailyFrom: null,
+      previousClose: num_(data[r][3]), change24h: false, pre: null, preTime: null, post: null, postTime: null,
+      isCrypto: false, periods: null, marketState: 'UNKNOWN', source: 'googlefinance', fetchedAt: now
     };
-  });
+  }
   return out;
 }
 
-function gfSymbol_(s) {
-  const m = /^([A-Z]+)-([A-Z]{3})$/.exec(s);
-  return m ? 'CURRENCY:' + m[1] + m[2] : s;
+/** Odczyt zapasu: najpierw cache (5 min), potem arkusz; czeka na przeliczenie formuł max ~6 s (co 0,5 s). */
+function getGoogleFinanceQuotes_(symbols, allSymbols) {
+  const cache = CacheService.getScriptCache();
+  const out = {};
+  const need = [];
+  const cached = cache.getAll(symbols.map(function (s) { return 'g_' + s; }));
+  symbols.forEach(function (s) {
+    const c = cached['g_' + s];
+    let parsed = null;
+    if (c) { try { parsed = JSON.parse(c); } catch (e) { parsed = null; } }
+    if (parsed) out[s] = parsed; else need.push(s);
+  });
+  if (!need.length) return out;
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  syncQuotesSheet_(allSymbols || symbols);
+  const sh = getQuotesSheet_(ss, true);
+  let rows = readGoogleFinanceRows_(sh);
+  for (let attempt = 0; attempt < 12 && need.some(function (s) { return !rows[s]; }); attempt++) {
+    Utilities.sleep(500);
+    SpreadsheetApp.flush();
+    rows = readGoogleFinanceRows_(sh);
+  }
+  const toCache = {};
+  need.forEach(function (s) {
+    if (!rows[s]) return;
+    out[s] = rows[s];
+    toCache['g_' + s] = JSON.stringify(rows[s]);
+  });
+  if (Object.keys(toCache).length) {
+    try { cache.putAll(toCache, 300); } catch (e) { /* ignore */ }
+  }
+  return out;
 }
 
 // ===========================================================================
 // 3b. UPCOMING EARNINGS DATES (Yahoo Finance quote, 6h cache)
 // ===========================================================================
 
+const EARN_FAIL_KEY = 'e_fail';
+
+/**
+ * Daty wyników. Odpowiedź „Yahoo działa, ale spółka nie ma daty” zapamiętujemy na 6 h;
+ * AWARIĘ (brak sesji, błąd HTTP) najwyżej na 15 min, żeby nie ukrywać dat na pół dnia.
+ */
 function getEarnings_(symbols, fresh) {
   const result = {};
+  const cache = CacheService.getScriptCache();
   try {
-    const cache = CacheService.getScriptCache();
     let missing = [];
 
     if (!fresh) {
@@ -619,27 +864,38 @@ function getEarnings_(symbols, fresh) {
       missing = symbols.slice();
     }
 
-    if (missing.length) {
-      const fetched = fetchYahooEarnings_(missing);
-      const toCache = {};
-      missing.forEach(function (s) {
-        const item = fetched[s] || null;
-        if (item) result[s] = item;
-        toCache['e_' + s] = JSON.stringify(item);
-      });
-      if (Object.keys(toCache).length) cache.putAll(toCache, 21600); // 6h (CacheService max TTL)
+    if (missing.length && (fresh || !cache.get(EARN_FAIL_KEY))) {
+      const r = fetchYahooEarnings_(missing);
+      if (r.ok) {
+        const toCache = {};
+        missing.forEach(function (s) {
+          const item = r.data[s] || null;
+          if (item) result[s] = item;
+          toCache['e_' + s] = JSON.stringify(item);
+        });
+        cache.putAll(toCache, 21600); // 6h (CacheService max TTL)
+      } else {
+        cache.put(EARN_FAIL_KEY, '1', 900);
+      }
     }
   } catch (e) {
     // Missing earnings never block main API response
+    try { cache.put(EARN_FAIL_KEY, '1', 900); } catch (e2) { /* ignore */ }
   }
   return result;
 }
 
-function getYahooSession_() {
+function clearYahooSession_() {
+  CacheService.getScriptCache().remove('yf_session');
+}
+
+function getYahooSession_(forceNew) {
   const cache = CacheService.getScriptCache();
-  const cached = cache.get('yf_session');
-  if (cached) {
-    try { return JSON.parse(cached); } catch (e) { /* refresh */ }
+  if (!forceNew) {
+    const cached = cache.get('yf_session');
+    if (cached) {
+      try { return JSON.parse(cached); } catch (e) { /* refresh */ }
+    }
   }
   const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
   const r1 = UrlFetchApp.fetch('https://fc.yahoo.com', {
@@ -667,36 +923,42 @@ function getYahooSession_() {
   return sess;
 }
 
+/** → { ok, data }. ok=false oznacza awarię (nie „brak daty”). Przy 401/403 jednorazowo odświeża sesję. */
 function fetchYahooEarnings_(symbols) {
-  const out = {};
-  const sess = getYahooSession_();
-  if (!sess) return out;
-  const url = 'https://query1.finance.yahoo.com/v7/finance/quote?symbols=' +
-    encodeURIComponent(symbols.join(',')) +
-    '&fields=earningsTimestamp,earningsTimestampStart,earningsTimestampEnd,isEarningsDateEstimate&crumb=' +
-    encodeURIComponent(sess.crumb);
-  const res = UrlFetchApp.fetch(url, {
-    muteHttpExceptions: true,
-    headers: { 'User-Agent': sess.ua, 'Cookie': sess.cookie }
-  });
-  if (res.getResponseCode() !== 200) return out;
-  const data = JSON.parse(res.getContentText());
-  const list = (data && data.quoteResponse && data.quoteResponse.result) || [];
-  const cutoff = Math.floor(Date.now() / 1000) - 86400;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const sess = getYahooSession_(attempt > 0);
+    if (!sess) return { ok: false, data: {} };
+    const url = 'https://query1.finance.yahoo.com/v7/finance/quote?symbols=' +
+      encodeURIComponent(symbols.join(',')) +
+      '&fields=earningsTimestamp,earningsTimestampStart,earningsTimestampEnd,isEarningsDateEstimate&crumb=' +
+      encodeURIComponent(sess.crumb);
+    const res = UrlFetchApp.fetch(url, {
+      muteHttpExceptions: true,
+      headers: { 'User-Agent': sess.ua, 'Cookie': sess.cookie }
+    });
+    const code = res.getResponseCode();
+    if (code === 401 || code === 403) { clearYahooSession_(); continue; }
+    if (code !== 200) return { ok: false, data: {} };
 
-  list.forEach(function (q) {
-    const candidates = [q.earningsTimestamp, q.earningsTimestampStart, q.earningsTimestampEnd]
-      .filter(function (t) { return typeof t === 'number' && isFinite(t) && t >= cutoff; })
-      .sort(function (a, b) { return a - b; });
-    if (!candidates.length) return;
-    const d = new Date(candidates[0] * 1000);
-    out[q.symbol] = {
-      date: Utilities.formatDate(d, 'America/New_York', 'yyyy-MM-dd'),
-      estimate: !!q.isEarningsDateEstimate,
-      source: 'yahoo'
-    };
-  });
-  return out;
+    const out = {};
+    const data = JSON.parse(res.getContentText());
+    const list = (data && data.quoteResponse && data.quoteResponse.result) || [];
+    const cutoff = nowSec_() - 86400;
+    list.forEach(function (q) {
+      const candidates = [q.earningsTimestamp, q.earningsTimestampStart, q.earningsTimestampEnd]
+        .filter(function (t) { return typeof t === 'number' && isFinite(t) && t >= cutoff; })
+        .sort(function (a, b) { return a - b; });
+      if (!candidates.length) return;
+      const d = new Date(candidates[0] * 1000);
+      out[q.symbol] = {
+        date: Utilities.formatDate(d, 'America/New_York', 'yyyy-MM-dd'),
+        estimate: !!q.isEarningsDateEstimate,
+        source: 'yahoo'
+      };
+    });
+    return { ok: true, data: out };
+  }
+  return { ok: false, data: {} };
 }
 
 // ===========================================================================
@@ -833,8 +1095,10 @@ function findHeaderCol_(sh, fieldMap, targetField) {
 }
 
 function resolveMissingFx_(ss, transactions, warnings) {
+  // Kurs USD/PLN uzupełniamy dla transakcji w PLN (potrzebny do przeliczenia na USD)
+  // oraz w USD (zapas pod widok w PLN i podatek). Ręcznie wpisane kursy nie są ruszane.
   const need = transactions.filter(function (t) {
-    return t.currency === 'PLN' && !(t.fxPln > 0) && (t.tradeDate || t.settleDate);
+    return (t.currency === 'PLN' || t.currency === 'USD' || !t.currency) && !(t.fxPln > 0) && (t.tradeDate || t.settleDate);
   });
   if (!need.length) return 0;
 
@@ -850,12 +1114,9 @@ function resolveMissingFx_(ss, transactions, warnings) {
       if (!bySheet[t.source]) bySheet[t.source] = [];
       bySheet[t.source].push({ row: t.row, rate: rate });
       updated++;
-    } else if (warnings) {
-      warnings.push({
-        level: 'warn',
-        where: t.source + ' — row ' + t.row,
-        message: 'Could not fetch NBP USD/PLN rate for ' + dt + ' — enter FX PLN manually.'
-      });
+    } else if (warnings && t.currency === 'PLN') {
+      warn_(warnings, 'warn', 'FX_FETCH_FAILED', t.source + ' — row ' + t.row, { date: dt },
+        'Could not fetch NBP USD/PLN rate for ' + dt + ' — enter FX PLN manually.');
     }
   });
 
@@ -887,7 +1148,7 @@ function updateFxRates() {
   const fxWarns = warnings.filter(function (w) { return w.message.indexOf('NBP') !== -1; });
   const msg = count > 0
     ? 'Updated ' + count + ' empty FX PLN (auto) cell' + (count === 1 ? '' : 's') + ' from NBP Tabela A (D-1 business day).'
-    : 'All PLN transactions already have an FX PLN rate.';
+    : 'All transactions already have an FX PLN rate.';
   ui.alert('Update FX rates (NBP)', msg + (fxWarns.length ? '\n\n' + fxWarns.map(function (w) { return '⚠ ' + w.where + ': ' + w.message; }).join('\n') : ''), ui.ButtonSet.OK);
 }
 
@@ -964,14 +1225,14 @@ function setupSpreadsheet() {
   const cash = ensureSheet_(ss, SHEETS.CASH, CASH_HEADERS, '#64748B', changes, CASH_FIELDS, CASH_CANONICAL);
   const settings = ensureSheet_(ss, SHEETS.SETTINGS, SETTINGS_HEADERS, '#0F172A', changes, SETTINGS_FIELDS, SETTINGS_CANONICAL);
 
-  // 3. Remove obsolete columns selectively
-  removeUnusedColumns_(watch, ['nazwa', 'name', 'kategoria', 'category'], changes);
-  removeUnusedColumns_(instr, ['aktywny', 'active'], changes);
+  // 3. Report obsolete columns (never deleted)
+  reportUnusedColumns_(watch, ['nazwa', 'name', 'kategoria', 'category'], changes);
+  reportUnusedColumns_(instr, ['aktywny', 'active'], changes);
 
   // 4. Migrate legacy Polish enum values in data rows (non-destructive)
-  migrateColumnValues_(stocks, 3, { kupno: 'BUY', sprzedaz: 'SELL' }, changes);
-  migrateColumnValues_(crypto, 3, { kupno: 'BUY', sprzedaz: 'SELL' }, changes);
-  migrateColumnValues_(instr, 4, { akcja: 'Stock', krypto: 'Crypto' }, changes);
+  migrateColumnValues_(stocks, TX_FIELDS, 'type', { kupno: 'BUY', sprzedaz: 'SELL' }, changes);
+  migrateColumnValues_(crypto, TX_FIELDS, 'type', { kupno: 'BUY', sprzedaz: 'SELL' }, changes);
+  migrateColumnValues_(instr, INSTR_FIELDS, 'assetClass', { akcja: 'Stock', krypto: 'Crypto' }, changes);
   migrateSettingsKeys_(settings, changes);
 
   // 5. Apply formatting and dropdown validations
@@ -981,7 +1242,8 @@ function setupSpreadsheet() {
   formatInstrumentsSheet_(instr);
   writeColorLegend_(instr, INSTR_HEADERS.length + 2, changes);
   writeColorLegend_(cats, CAT_HEADERS.length + 2, changes);
-  cash.getRange('B2:B').setNumberFormat('#,##0.00');
+  const cashAmt = dataColRange_(cash, CASH_FIELDS, 'amount');
+  if (cashAmt) cashAmt.setNumberFormat('#,##0.00');
 
   if (settings.getLastRow() < 2) {
     settings.getRange(2, 1, 4, 3).setValues([
@@ -1062,26 +1324,21 @@ function ensureSheet_(ss, name, headers, tabColor, changes, fieldMap, canonicalM
   return sh;
 }
 
-function removeUnusedColumns_(sh, obsoleteKeys, changes) {
-  if (sh.getLastRow() === 0) return;
-  const lastCol = sh.getLastColumn();
-  if (lastCol === 0) return;
-  const headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
-  const removed = [];
-  for (let c = headers.length; c >= 1; c--) {
-    if (obsoleteKeys.indexOf(normKey_(headers[c - 1])) !== -1) {
-      removed.push(String(headers[c - 1]));
-      sh.deleteColumn(c);
+/** Wycofane kolumny NIE są usuwane (to dane użytkownika) — Setup tylko o nich informuje. */
+function reportUnusedColumns_(sh, obsoleteKeys, changes) {
+  if (sh.getLastRow() === 0 || sh.getLastColumn() === 0) return;
+  const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  headers.forEach(function (h) {
+    if (obsoleteKeys.indexOf(normKey_(h)) !== -1 && changes) {
+      changes.push(sh.getName() + ' — column "' + h + '" is no longer used; you can delete it manually');
     }
-  }
-  if (removed.length && changes) {
-    changes.push(sh.getName() + ' — removed unused columns: ' + removed.reverse().join(', '));
-  }
+  });
 }
 
-function migrateColumnValues_(sh, colIndex, mapByNorm, changes) {
+function migrateColumnValues_(sh, fieldMap, field, mapByNorm, changes) {
+  const colIndex = findHeaderCol_(sh, fieldMap, field);
   const lastRow = sh.getLastRow();
-  if (lastRow < 2) return;
+  if (colIndex === -1 || lastRow < 2) return;
   const rng = sh.getRange(2, colIndex, lastRow - 1, 1);
   const vals = rng.getValues();
   let count = 0;
@@ -1122,7 +1379,7 @@ function migrateSettingsKeys_(sh, changes) {
       keys[i][0] = mapped;
       keyCount++;
     }
-    if (SETTING_DESCRIPTIONS[mapped] && String(descs[i][0] || '').trim() !== SETTING_DESCRIPTIONS[mapped]) {
+    if (SETTING_DESCRIPTIONS[mapped] && String(descs[i][0] || '').trim() === '') {
       descs[i][0] = SETTING_DESCRIPTIONS[mapped];
       descCount++;
     }
@@ -1130,7 +1387,7 @@ function migrateSettingsKeys_(sh, changes) {
   if (keyCount > 0) keyRng.setValues(keys);
   if (descCount > 0) descRng.setValues(descs);
   if ((keyCount > 0 || descCount > 0) && changes) {
-    changes.push(sh.getName() + ' — updated setting labels & descriptions to English');
+    changes.push(sh.getName() + ' — updated setting labels to English / filled empty descriptions');
   }
 }
 
@@ -1159,11 +1416,11 @@ function formatTxSheet_(sh) {
       SpreadsheetApp.newDataValidation().requireValueInList(['BUY', 'SELL'], true).setAllowInvalid(false).build());
     sh.setColumnWidth(cols.type, 85);
   }
-  const instr = sh.getParent().getSheetByName(SHEETS.INSTRUMENTS);
   if (cols.ticker) {
-    if (instr) {
+    const list = tickerListRange_(sh.getParent());
+    if (list) {
       colRange(cols.ticker).setDataValidation(
-        SpreadsheetApp.newDataValidation().requireValueInRange(instr.getRange('A2:A'), true).setAllowInvalid(true).build());
+        SpreadsheetApp.newDataValidation().requireValueInRange(list, true).setAllowInvalid(true).build());
     }
     sh.setColumnWidth(cols.ticker, 90);
   }
@@ -1197,14 +1454,39 @@ function formatTxSheet_(sh) {
   }
 }
 
-function formatWatchlistSheet_(sh) {
-  sh.getRange('B2:C').setNumberFormat('#,##0.00');
-  const instr = sh.getParent().getSheetByName(SHEETS.INSTRUMENTS);
-  if (instr) {
-    sh.getRange('A2:A').setDataValidation(
-      SpreadsheetApp.newDataValidation().requireValueInRange(instr.getRange('A2:A'), true).setAllowInvalid(true).build());
+/** Zakres danych kolumny (od wiersza 2) wskazanej nagłówkiem; null gdy brak takiej kolumny. */
+function dataColRange_(sh, fieldMap, field) {
+  const col = findHeaderCol_(sh, fieldMap, field);
+  return col === -1 ? null : sh.getRange(2, col, Math.max(1, sh.getMaxRows() - 1), 1);
+}
+
+/** Lista tickerów ze słownika Instruments (kolumna znaleziona po nagłówku). */
+function tickerListRange_(ss) {
+  const instr = ss.getSheetByName(SHEETS.INSTRUMENTS);
+  return instr ? dataColRange_(instr, INSTR_FIELDS, 'ticker') : null;
+}
+
+function setColWidths_(sh, fieldMap, widths) {
+  Object.keys(widths).forEach(function (field) {
+    const col = findHeaderCol_(sh, fieldMap, field);
+    if (col !== -1) sh.setColumnWidth(col, widths[field]);
+  });
+}
+
+function setTickerValidation_(sh, fieldMap, field, listRange) {
+  const rng = dataColRange_(sh, fieldMap, field);
+  if (rng && listRange) {
+    rng.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(listRange, true).setAllowInvalid(true).build());
   }
-  [100, 105, 110, 360].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+}
+
+function formatWatchlistSheet_(sh) {
+  ['buyTarget', 'sellTarget'].forEach(function (f) {
+    const rng = dataColRange_(sh, WATCH_FIELDS, f);
+    if (rng) rng.setNumberFormat('#,##0.00');
+  });
+  setTickerValidation_(sh, WATCH_FIELDS, 'ticker', tickerListRange_(sh.getParent()));
+  setColWidths_(sh, WATCH_FIELDS, { ticker: 100, buyTarget: 105, sellTarget: 110, note: 360 });
 }
 
 /**
@@ -1235,31 +1517,29 @@ function writeColorLegend_(sh, startCol, changes) {
 }
 
 function formatCategoriesSheet_(sh) {
-  [240, 110].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+  setColWidths_(sh, CAT_FIELDS, { name: 240, color: 110 });
 }
 
 function formatInstrumentsSheet_(sh) {
   const ss = sh.getParent();
   const cats = ss.getSheetByName(SHEETS.CATEGORIES);
-  if (cats) {
-    sh.getRange('C2:C').setDataValidation(
-      SpreadsheetApp.newDataValidation().requireValueInRange(cats.getRange('A2:A'), true).setAllowInvalid(true).build());
-  }
-  sh.getRange('D2:D').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Stock', 'ETF', 'Crypto'], true).build());
-  sh.getRange('F2:F').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['USD', 'PLN', 'EUR'], true).build());
-  [90, 220, 220, 105, 125, 80, 100].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+  const catList = cats ? dataColRange_(cats, CAT_FIELDS, 'name') : null;
+  setTickerValidation_(sh, INSTR_FIELDS, 'category', catList);
+
+  const cls = dataColRange_(sh, INSTR_FIELDS, 'assetClass');
+  if (cls) cls.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Stock', 'ETF', 'Crypto'], true).build());
+  const cur = dataColRange_(sh, INSTR_FIELDS, 'currency');
+  if (cur) cur.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['USD', 'PLN', 'EUR'], true).build());
+  setColWidths_(sh, INSTR_FIELDS, { ticker: 90, name: 220, category: 220, assetClass: 105, symbol: 125, currency: 80, color: 100 });
 
   // Refresh ticker dropdowns in Stocks, Crypto, and Watchlist
+  const list = tickerListRange_(ss);
   [SHEETS.STOCKS, SHEETS.CRYPTO].forEach(function (n) {
     const t = ss.getSheetByName(n);
-    if (t) t.getRange('D2:D').setDataValidation(
-      SpreadsheetApp.newDataValidation().requireValueInRange(sh.getRange('A2:A'), true).setAllowInvalid(true).build());
+    if (t) setTickerValidation_(t, TX_FIELDS, 'ticker', list);
   });
   const watch = ss.getSheetByName(SHEETS.WATCHLIST);
-  if (watch) {
-    watch.getRange('A2:A').setDataValidation(
-      SpreadsheetApp.newDataValidation().requireValueInRange(sh.getRange('A2:A'), true).setAllowInvalid(true).build());
-  }
+  if (watch) setTickerValidation_(watch, WATCH_FIELDS, 'ticker', list);
 }
 
 function setupStartSheet_(ss) {

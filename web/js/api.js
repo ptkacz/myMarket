@@ -62,19 +62,19 @@
       });
     } catch (e) {
       if (e && e.name === 'AbortError') {
-        throw new Error('Przekroczono czas odpowiedzi API (25 s). Spróbuj ponownie.');
+        throw new Error(MM.i18n.t('err_timeout'));
       }
-      const netErr = new Error('Brak połączenia z API. Sprawdź internet lub adres Web App.');
+      const netErr = new Error(MM.i18n.t('err_network'));
       netErr.network = true;
       throw netErr;
     } finally {
       if (timer) clearTimeout(timer);
     }
-    if (!res.ok) throw new Error(`API zwróciło błąd HTTP ${res.status}.`);
+    if (!res.ok) throw new Error(MM.i18n.t('err_http', { status: res.status }));
 
     let data;
     try { data = await res.json(); } catch (e) {
-      throw new Error('API nie zwróciło JSON. Upewnij się, że wdrożenie ma dostęp „Każdy” i URL kończy się na /exec.');
+      throw new Error(MM.i18n.t('err_notJson'));
     }
     if (data.error) throw new Error(data.message || data.error);
     if (data.apiVersion > SUPPORTED_API) {

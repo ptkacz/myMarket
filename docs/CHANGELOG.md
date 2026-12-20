@@ -1,5 +1,19 @@
 # Changelog — myMarket
 
+## [1.9.0] — 2026-12-20 (etap 3a: backend i dane)
+- **Backend – kursy:** `range=2d` (mniej danych), status rynku (PRE/REGULAR/POST/CLOSED) liczony przy każdym zapytaniu z godzin sesji, a nie zapamiętany w cache; TTL zależny od stanu rynku (60 s w sesji, do 15 min poza). Krypto: zmiana „24h” to realna zmiana z ostatnich 24 godzin (etykieta `24h` zamiast `today`).
+- **Zapas GOOGLEFINANCE:** stałe formuły w ukrytej zakładce `_Quotes`, odczyt z odpytywaniem co 0,5 s (do ok. 6 s), cache 5 min, sprzątanie nieużywanych wierszy.
+- **Jeden wybór symbolu:** backend zwraca mapę `symbols` (ticker → symbol Yahoo); frontend jej używa — koniec rozbieżności między warstwami.
+- **Gotówka w innych walutach** (PLN, EUR…) przeliczana kursem Yahoo (`USDPLN=X`, `EURUSD=X`) zamiast pomijania.
+- **Kursy NBP dla wszystkich transakcji** (PLN i USD), nowe kursy uzupełniane tylko w pustych komórkach `FX PLN (auto)`.
+- **Daty i liczby wpisane tekstem** (`15.01.2026`, `15/01/2026`, `1 234,56`, `1.234,56`) są rozpoznawane; wiersze z nierozpoznaną datą są pomijane z ostrzeżeniem zamiast po cichu źle liczone.
+- **Wyniki spółek (earnings):** awaria Yahoo jest zapamiętywana tylko 15 min (wcześniej „brak daty” na 6 h), przy 401/403 sesja Yahoo odświeżana raz automatycznie.
+- **Bezpieczny Setup:** `1. Setup sheet` nie usuwa już żadnych kolumn (tylko raportuje nieużywane), opisy w Settings wpisuje wyłącznie do pustych komórek, wszystkie formatowania szukają kolumn po nagłówkach.
+- **Ostrzeżenia z kodem i parametrami**, tłumaczone w aplikacji (EN/PL); teksty błędów API i nazwa portfela przeniesione do słownika tłumaczeń.
+- **Auto-odświeżanie:** co 60 s gdy trwa sesja giełdowa, co 5 min gdy otwarty jest tylko rynek krypto, wcale gdy wszystko zamknięte.
+- **Testy:** 34 nowe testy backendu (Code.gs uruchamiany na atrapach usług Google) i silnika.
+- **Wymaga aktualizacji `Code.gs`** w arkuszu (nowa wersja do wklejenia + nowe wdrożenie).
+
 ## [1.8.0] — 2026-12-20
 - **Nowoczesne podanie aplikacji (Vite):** frontend jest budowany przez GitHub Actions (`npm run build` → `dist/`). Kod aplikacji pozostaje w JavaScript i działa tak samo, ale pliki dostają unikalne nazwy (telefon zawsze pobiera świeże), a wersja jest w jednym miejscu — `package.json` (znikły ręczne `?v=` w HTML).
 - **Skompilowany Tailwind** zamiast `cdn.tailwindcss.com`: do aplikacji trafia mały gotowy plik CSS (ok. 25 KB, 6 KB po kompresji) — koniec z mignięciem nieostylowanej strony przy starcie.

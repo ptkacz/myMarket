@@ -5,7 +5,7 @@
   // Wersja pochodzi z package.json (Vite podstawia ją przy budowaniu).
   const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
   // Najstarsza wersja Code.gs, z którą aplikacja działa w pełni (starsza → komunikat „zaktualizuj skrypt”).
-  const RECOMMENDED_BACKEND = '1.7.1';
+  const RECOMMENDED_BACKEND = '1.9.0';
   const KEY_PREFS = 'mm.prefs';
   const AUTO_REFRESH_MS = 60_000;
 
@@ -494,7 +494,7 @@
       : '';
 
     const dailyLine = item.dailyPct !== null
-      ? `<span class="text-[11px] tabular-nums ${f.gainClass(item.dailyPct)}">${f.esc(T('todayShort'))} ${f.signedPct(item.dailyPct)}</span>`
+      ? `<span class="text-[11px] tabular-nums ${f.gainClass(item.dailyPct)}">${f.esc(item.position && item.position.change24h ? T('hrChange24h') : T('todayShort'))} ${f.signedPct(item.dailyPct)}</span>`
       : '';
 
     return `
@@ -598,6 +598,12 @@
     }
   }
 
+  // Ostrzeżenia mają kod i parametry — tłumaczymy je na język interfejsu (stare: gotowy tekst)
+  function warnText(w) {
+    const key = 'w_' + w.code;
+    return w.code && MM.i18n.has(key) ? T(key, w.params || {}) : (w.message || '');
+  }
+
   function renderWarnings() {
     const f = F();
     const list = state.computed.warnings || [];
@@ -611,7 +617,7 @@
       <details>
         <summary class="font-semibold cursor-pointer select-none">${f.esc(T('sheetWarnings', { n: list.length }))}</summary>
         <ul class="mt-2 space-y-1 list-disc list-inside text-amber-800">
-          ${list.map(w => `<li><span class="font-medium">${f.esc(w.where)}:</span> ${f.esc(w.message)}</li>`).join('')}
+          ${list.map(w => `<li><span class="font-medium">${f.esc(w.where)}:</span> ${f.esc(warnText(w))}</li>`).join('')}
         </ul>
       </details>`;
   }
@@ -1277,16 +1283,28 @@
     // Auto-odświeżanie gdy otwarte w godzinach notowań
     setInterval(() => {
       if (document.visibilityState !== 'visible' || state.isDemo || state.loading) return;
-      const ms = state.computed && state.computed.market.state;
-      if (ms && ms !== 'CLOSED') refresh({ fresh: false });
+      const wait = autoRefreshWait();
+      if (wait !== null && Date.now() - state.lastFetchAt >= wait - 2000) refresh({ fresh: false });
     }, AUTO_REFRESH_MS);
 
     document.addEventListener('visibilitychange', () => {
+      const wait = autoRefreshWait();
       if (document.visibilityState === 'visible' && !state.isDemo && !state.loading &&
-        Date.now() - state.lastFetchAt > AUTO_REFRESH_MS) {
+        wait !== null && Date.now() - state.lastFetchAt > wait) {
         refresh({ fresh: false });
       }
     });
+  }
+
+  // Jak często odświeżać: co 60 s gdy trwa sesja giełdowa (PRE/REGULAR/POST),
+  // co 5 min gdy otwarte jest tylko krypto, wcale gdy wszystko zamknięte.
+  function autoRefreshWait() {
+    const c = state.computed;
+    if (!c) return null;
+    const states = (c.positions || []).concat(c.watchlist || []).map(x => x.marketState).filter(Boolean);
+    if (states.some(s => s === 'PRE' || s === 'REGULAR' || s === 'POST')) return AUTO_REFRESH_MS;
+    if (states.some(s => s === 'OPEN_24H')) return 5 * 60_000;
+    return null;
   }
 
   // Komunikat o nowej wersji (wywoływany z main.js, gdy service worker pobierze aktualizację)
