@@ -11,9 +11,9 @@
       marketState: 'CLOSED', source: 'demo', fetchedAt: now
     });
 
-    const tx = (source, row, assetClass, tradeDate, type, ticker, quantity, price, note = '') => ({
+    const tx = (source, row, assetClass, tradeDate, type, ticker, quantity, price, note = '', fee = 0) => ({
       source, row, assetClass, tradeDate, settleDate: tradeDate, type, ticker, quantity, price,
-      currency: 'USD', fee: 0, fxPln: null, note
+      currency: 'USD', fee, fxPln: null, note
     });
 
     const addDays = n => {
@@ -43,6 +43,7 @@
         tx('Akcje', 15, 'STOCK', '2025-08-04', 'SELL', 'META', 4, 690.00, 'zamknięcie pierwszego cyklu'),
         tx('Akcje', 2, 'STOCK', '2026-02-10', 'BUY', 'META', 7, 549.95),
         tx('Akcje', 3, 'STOCK', '2026-09-12', 'SELL', 'META', 2, 590.00, 'częściowa realizacja zysku'),
+        tx('Akcje', 16, 'STOCK', '2026-06-26', 'DIVIDEND', 'META', 7, 0.525, 'dywidenda, 15% podatku u źródła', 0.55),
         tx('Akcje', 4, 'STOCK', '2026-03-04', 'BUY', 'NVDA', 10, 180.10),
         tx('Akcje', 5, 'STOCK', '2026-05-20', 'BUY', 'NVDA', 5, 189.55),
         tx('Akcje', 6, 'STOCK', '2026-04-15', 'BUY', 'AVGO', 6, 324.47),

@@ -1,5 +1,13 @@
 # Changelog — myMarket
 
+## [1.11.0] — 2026-12-20 (etap 4a: dywidendy i splity)
+- **Nowe typy transakcji** w zakładce `Stocks` (lista rozwijana w kolumnie `Type`): `DIVIDEND` i `SPLIT` (aliasy: `dywidenda`, `podział`).
+  - `DIVIDEND`: `Quantity` = liczba akcji, `Price` = dywidenda brutto na akcję, `Fee` = łączny podatek u źródła. Do wyniku wlicza się kwota netto (brutto − podatek). Dywidenda nie zmienia ilości ani kosztu pozycji; jeśli cykl już zamknięto, trafia do ostatniego zamkniętego cyklu.
+  - `SPLIT`: `Quantity` = współczynnik (10 dla 10:1, 0,5 dla odwrotnego 1:2), `Price` zostaje pusta. Zmienia ilość i średnią cenę, ale nie koszt ani wynik.
+- **Aplikacja:** wiersz „Dywidendy (netto)” (z podatkiem u źródła) w szczegółach pozycji, zamkniętego cyklu i kategorii; dywidendy wchodzą do zysku, % od maks. zainwestowanego i XIRR (jako wpływ w dniu wypłaty). Nowe ostrzeżenia dla splitu/dywidendy bez pozycji.
+- **Backend:** rozpoznawanie nowych typów i walidacja; ilość posiadana liczona chronologicznie (split mnoży ilość). Kolumna `Fee` dla dywidendy jest podatkiem (opis w zakładce Start).
+- **Testy:** 6 nowych testów. **Wymaga aktualizacji `Code.gs`** (nowa wersja + nowe wdrożenie), potem `1. Setup sheet` (odświeża listę typów).
+
 ## [1.10.0] — 2026-12-20 (etap 3b: liczby i interfejs, tylko frontend)
 - **Procent zysku od szczytowego zainwestowanego kapitału:** zysk (zrealizowany + niezrealizowany) dzielony przez największy kapitał zainwestowany w danym cyklu pozycji (przy sprzedaży części nie „puchnie” procent). Dotyczy pozycji, kategorii, zamkniętych cykli i podsumowań Open/Closed/All. W trybie All mianownikiem jest suma szczytów poszczególnych cykli.
 - **XIRR (roczna stopa zwrotu)** w szczegółach pozycji otwartej i zamkniętego cyklu, liczona z dat zakupów/sprzedaży i obecnej wartości. Poniżej roku historii pokazuje „—” (przy krótszym okresie roczna stopa byłaby tylko mylącą ekstrapolacją). W szczegółach także „Maks. zainwestowane”.

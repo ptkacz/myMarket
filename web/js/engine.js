@@ -109,7 +109,7 @@
       totalSoldQty: 0, totalSoldProceeds: 0,
       buys: 0, sells: 0,
       firstDate: null, lastDate: null,
-      peakCost: 0, flows: []
+      peakCost: 0, flows: [], dividends: 0, dividendsGross: 0, dividendsTax: 0
     });
 
     const map = new Map();
@@ -152,6 +152,34 @@
       if (isToday && p.startQty === null) p.startQty = p.cur.qty;
 
       let c = p.cur;
+      if (t.type === 'SPLIT') {
+        // Split zmienia ilość i średnią cenę, ale nie koszt ani wynik
+        const ratio = t.quantity;
+        if (c.qty <= EPS || !(ratio > 0)) {
+          warnings.push({ level: 'warn', code: 'SPLIT_NO_POSITION', where: `${t.source} — row ${t.row}`, params: { ticker: t.ticker } });
+          return;
+        }
+        c.qty *= ratio;
+        c.totalBoughtQty *= ratio;
+        c.totalSoldQty *= ratio;
+        if (p.startQty !== null) p.startQty *= ratio;
+        return;
+      }
+      if (t.type === 'DIVIDEND') {
+        // Dywidenda: Quantity × Price (brutto) − Fee (podatek u źródła) = netto, wliczane do wyniku
+        const target = c.qty > EPS ? c : p.cycles[p.cycles.length - 1];
+        if (!target) {
+          warnings.push({ level: 'warn', code: 'DIVIDEND_NO_POSITION', where: `${t.source} — row ${t.row}`, params: { ticker: t.ticker } });
+          return;
+        }
+        const gross = t.quantity * priceBase;
+        const net = gross - feeBase;
+        target.dividends += net;
+        target.dividendsGross += gross;
+        target.dividendsTax += feeBase;
+        if (t.tradeDate) target.flows.push({ date: t.tradeDate, amount: net });
+        return;
+      }
       if (t.type === 'BUY') {
         const buyCost = t.quantity * priceBase + feeBase;
         let netQty = t.quantity - feeBtc;
@@ -258,9 +286,10 @@
           name, category, assetClass, isCrypto, color,
           cost: c.totalBoughtCost,
           proceeds: c.totalSoldProceeds,
-          pnl: c.realized,
+          pnl: c.realized + c.dividends,
           realized: c.realized,
-          pnlPct: c.peakCost > 0 ? (c.realized / c.peakCost) * 100 : null,
+          dividends: c.dividends, dividendsTax: c.dividendsTax,
+          pnlPct: c.peakCost > 0 ? ((c.realized + c.dividends) / c.peakCost) * 100 : null,
           peakCost: c.peakCost,
           xirr: xirr(c.flows),
           totalBoughtQty: c.totalBoughtQty,
@@ -321,7 +350,7 @@
       const unrealizedPnl = value - c.cost;
       const unrealizedPct = c.cost > 0 ? (unrealizedPnl / c.cost) * 100 : null;
       const hasPartialSales = c.sells > 0 && c.totalSoldQty > EPS;
-      const totalPnl = unrealizedPnl + c.realized;
+      const totalPnl = unrealizedPnl + c.realized + c.dividends;
       const totalCost = c.totalBoughtCost > 0 ? c.totalBoughtCost : c.cost;
       const peakCost = c.peakCost > 0 ? c.peakCost : c.cost;
       const totalPnlPct = peakCost > 0 ? (totalPnl / peakCost) * 100 : null;
@@ -350,6 +379,7 @@
         value,
         unrealizedPnl, unrealizedPct,
         realized: c.realized,
+        dividends: c.dividends, dividendsTax: c.dividendsTax,
         hasPartialSales,
         totalSoldQty: c.totalSoldQty,
         totalSoldProceeds: c.totalSoldProceeds,
@@ -362,7 +392,7 @@
         firstDate: c.firstDate, lastDate: c.lastDate,
         priorCycles: {
           count: p.cycles.length,
-          pnl: p.cycles.reduce((s, x) => s + x.realized, 0)
+          pnl: p.cycles.reduce((s, x) => s + x.realized + x.dividends, 0)
         }
       });
     });
@@ -573,13 +603,13 @@
           g = {
             kind: 'category', id: 'CAT:' + p.category, label: p.category,
             color: result.categoryColor(p.category),
-            value: 0, cost: 0, totalCost: 0, peakCost: 0, unrealizedPnl: 0, realized: 0,
+            value: 0, cost: 0, totalCost: 0, peakCost: 0, unrealizedPnl: 0, realized: 0, dividends: 0,
             hasPartialSales: false, pnl: 0, daily: 0, dailyBase: 0, hasDaily: false, positions: []
           };
           groups.set(p.category, g);
         }
         g.value += p.value; g.cost += p.cost; g.totalCost += p.totalCost; g.peakCost += p.peakCost;
-        g.unrealizedPnl += p.unrealizedPnl; g.realized += p.realized;
+        g.unrealizedPnl += p.unrealizedPnl; g.realized += p.realized; g.dividends += p.dividends;
         if (p.hasPartialSales) g.hasPartialSales = true;
         g.pnl += p.pnl;
         if (p.daily !== null) { g.daily += p.daily; g.dailyBase += p.dailyBase || 0; g.hasDaily = true; }
@@ -654,7 +684,8 @@
     const openTotalCost = sum(pos, p => p.totalCost);
     const openUnrealizedPnl = sum(pos, p => p.unrealizedPnl);
     const openPartialRealized = sum(pos, p => p.realized);
-    const openPnl = openUnrealizedPnl + openPartialRealized;
+    const openDividends = sum(pos, p => p.dividends);
+    const openPnl = openUnrealizedPnl + openPartialRealized + openDividends;
     const openPeak = sum(pos, p => p.peakCost);
     const openPnlPct = openPeak > 0 ? (openPnl / openPeak) * 100 : null;
 
@@ -693,7 +724,7 @@
         cost: openCost,
         openTotalCost,
         openUnrealizedPnl,
-        openPartialRealized,
+        openPartialRealized, openDividends,
         hasPartialSales: pos.some(p => p.hasPartialSales),
         pnl: openPnl,
         pnlPct: openPnlPct,

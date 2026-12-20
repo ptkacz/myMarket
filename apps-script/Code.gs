@@ -10,7 +10,7 @@
  */
 
 const API_VERSION = 1;
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.11.0';
 
 const SHEETS = {
   START: 'Start',
@@ -210,7 +210,12 @@ function buildPortfolio_(opts) {
 
   // Net quantity per ticker → open positions
   const net = {};
-  transactions.forEach(function (t) {
+  // (chronologicznie, bo split mnoży ilość posiadaną w danym dniu)
+  transactions.slice().sort(function (a, b) {
+    return String(a.tradeDate || '').localeCompare(String(b.tradeDate || '')) || (a.row - b.row);
+  }).forEach(function (t) {
+    if (t.type === 'DIVIDEND') return;                       // dywidenda nie zmienia ilości
+    if (t.type === 'SPLIT') { net[t.ticker] = (net[t.ticker] || 0) * t.quantity; return; }
     const feeBtc = t.feeBtc || 0;
     const delta = t.type === 'BUY' ? Math.max(0, t.quantity - feeBtc) : -(t.quantity + feeBtc);
     net[t.ticker] = (net[t.ticker] || 0) + delta;
@@ -392,6 +397,8 @@ function txType_(v) {
   const k = normKey_(v);
   if (['buy', 'kupno', 'kup', 'k', 'b'].indexOf(k) !== -1) return 'BUY';
   if (['sell', 'sprzedaz', 'sprzedam', 's'].indexOf(k) !== -1) return 'SELL';
+  if (['dividend', 'dividends', 'dywidenda', 'div'].indexOf(k) !== -1) return 'DIVIDEND';
+  if (['split', 'podzial', 'splitakcji'].indexOf(k) !== -1) return 'SPLIT';
   return null;
 }
 
@@ -415,9 +422,10 @@ function readTransactions_(ss, sheetName, assetClass, tz, warnings) {
     const settle = parseDate_(r.settleDate, tz);
     const missing = [];
     if (!ticker) missing.push('Ticker');
-    if (!type) missing.push('Type (BUY/SELL)');
+    if (!type) missing.push('Type (BUY/SELL/DIVIDEND/SPLIT)');
     if (!(quantity > 0)) missing.push('Quantity');
-    if (price === null || price < 0) missing.push('Price');
+    // Split nie ma ceny (Quantity = współczynnik); pozostałe typy wymagają Price
+    if (type !== 'SPLIT' && (price === null || price < 0)) missing.push('Price');
     if (trade.invalid) missing.push('Trade Date (use e.g. 2026-01-15 or 15.01.2026)');
     if (missing.length) {
       warn_(warnings, 'warn', 'SKIPPED_ROW', sheetName + ' — row ' + r._row, { fields: missing.join(', ') },
@@ -436,7 +444,7 @@ function readTransactions_(ss, sheetName, assetClass, tz, warnings) {
       type: type,
       ticker: ticker,
       quantity: quantity,
-      price: price,
+      price: price === null ? 0 : price,
       currency: String(r.currency || '').trim().toUpperCase() || null,
       fee: num_(r.fee) || 0,
       feeBtc: num_(r.feeBtc) || 0,
@@ -1413,7 +1421,7 @@ function formatTxSheet_(sh) {
   }
   if (cols.type) {
     colRange(cols.type).setDataValidation(
-      SpreadsheetApp.newDataValidation().requireValueInList(['BUY', 'SELL'], true).setAllowInvalid(false).build());
+      SpreadsheetApp.newDataValidation().requireValueInList(['BUY', 'SELL', 'DIVIDEND', 'SPLIT'], true).setAllowInvalid(false).build());
     sh.setColumnWidth(cols.type, 85);
   }
   if (cols.ticker) {
@@ -1551,6 +1559,8 @@ function setupStartSheet_(ss) {
     [''],
     ['TABS'],
     ['• Stocks — stock & ETF trades (BUY / SELL). One trade = one row.'],
+    ['   DIVIDEND: Quantity = shares held, Price = gross dividend per share, Fee = total tax withheld (e.g. 15%).'],
+    ['   SPLIT: Quantity = ratio (10 for a 10:1 split, 0.5 for a 1:2 reverse split); Price can stay empty.'],
     ['• Crypto — crypto trades (e.g. BTC). Supports PLN/USD (auto NBP FX), fractional quantities, and optional Fee BTC.'],
     ['• Watchlist — watched tickers (dropdown from Instruments) with Buy ≤ / Sell ≥ price targets and notes.'],
     ['• Instruments — dictionary: Name, Category (dropdown from Categories), Asset Class, optional Quote Symbol & #HEX Color.'],
@@ -1570,7 +1580,7 @@ function setupStartSheet_(ss) {
   ];
   sh.getRange(1, 1, lines.length, 1).setValues(lines);
   sh.getRange('A1').setFontSize(16).setFontWeight('bold');
-  ['A3', 'A12'].forEach(function (a) { sh.getRange(a).setFontWeight('bold').setFontColor('#2563EB'); });
+  ['A3', 'A14'].forEach(function (a) { sh.getRange(a).setFontWeight('bold').setFontColor('#2563EB'); });
   sh.setColumnWidth(1, 900);
   sh.setTabColor('#94A3B8');
 }

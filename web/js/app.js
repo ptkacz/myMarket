@@ -5,7 +5,7 @@
   // Wersja pochodzi z package.json (Vite podstawia ją przy budowaniu).
   const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
   // Najstarsza wersja Code.gs, z którą aplikacja działa w pełni (starsza → komunikat „zaktualizuj skrypt”).
-  const RECOMMENDED_BACKEND = '1.9.0';
+  const RECOMMENDED_BACKEND = '1.11.0';
   const KEY_PREFS = 'mm.prefs';
   const AUTO_REFRESH_MS = 60_000;
 
@@ -753,6 +753,7 @@
         <div class="flex flex-wrap justify-between gap-2 mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
           <span>${f.esc(T('lblCategory'))}: <strong class="font-medium text-slate-700">${f.esc(c.category)}</strong></span>
           <span class="tabular-nums">${f.esc(T('lblPeriod'))}: ${f.esc(period)}${c.fees > 0 ? ` · ${f.esc(T('lblFees'))}: ${f.money(c.fees, cur)}` : ''}</span>
+          ${c.dividends ? `<span class="tabular-nums">${f.esc(T('lblDividends'))}: <strong class="${f.gainClass(c.dividends)}">${f.signedMoney(c.dividends, cur)}</strong></span>` : ''}
           <span class="tabular-nums">${f.esc(T('lblPeakCost'))}: <strong class="font-medium text-slate-700">${f.money(c.peakCost, cur)}</strong></span>
           <span class="tabular-nums">${f.esc(T('lblXirr'))}: ${c.xirr !== null && c.xirr !== undefined ? `<strong class="${f.gainClass(c.xirr)}">${f.signedPct(c.xirr, 1)}</strong>` : '<strong class="font-medium text-slate-400">—</strong>'}</span>
         </div>`;
@@ -778,6 +779,7 @@
         <div class="grid grid-cols-2 gap-x-4 mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500 tabular-nums">
           <span class="truncate">${f.esc(T('lblOpenPnl'))}: <strong class="${f.gainClass(item.unrealizedPnl)}">${f.signedMoney(item.unrealizedPnl, cur)}</strong></span>
           <span class="truncate text-right">${f.esc(T('lblPartialRealizedCat'))}: ${partialVal}</span>
+          ${item.dividends ? `<span class="truncate col-span-2">${f.esc(T('lblDividends'))}: <strong class="${f.gainClass(item.dividends)}">${f.signedMoney(item.dividends, cur)}</strong></span>` : ''}
         </div>`;
     }
     const p = item.position;
@@ -810,6 +812,7 @@
           <span class="truncate sm:text-right tabular-nums">${f.esc(T('lblEarnings'))}: ${earnVal}</span>
         </div>
         <div class="flex items-center justify-between">${extHtml}</div>
+        ${p.dividends ? `<div class="truncate tabular-nums">${f.esc(T('lblDividends'))}: <strong class="${f.gainClass(p.dividends)}">${f.signedMoney(p.dividends, cur)}</strong>${p.dividendsTax > 0 ? ` <span class="text-slate-400">(${f.esc(T('lblDivTax'))} ${f.money(p.dividendsTax, cur)})</span>` : ''}</div>` : ''}
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 tabular-nums">
           <span class="truncate">${f.esc(T('lblPeakCost'))}: <strong class="font-medium text-slate-700">${f.money(p.peakCost, cur)}</strong></span>
           <span class="truncate sm:text-right">${f.esc(T('lblXirr'))}: ${p.xirr !== null && p.xirr !== undefined ? `<strong class="${f.gainClass(p.xirr)}">${f.signedPct(p.xirr, 1)}</strong>` : '<strong class="font-medium text-slate-400">—</strong>'}</span>

@@ -284,3 +284,56 @@ describe('etap 3b: procent od szczytowego kapitału i XIRR', () => {
     expect(v.summary.allPnlPct).toBeCloseTo(15);   // (200 + 100) / 2000
   });
 });
+
+describe('etap 4a: dywidendy i splity', () => {
+  const MM = loadMM('en');
+  const base = { portfolio: { baseCurrency: 'USD' }, instruments: [], categories: [], watchlist: [], earnings: {}, cash: [] };
+
+  it('dywidenda netto (brutto − podatek) wlicza się do wyniku i nie zmienia ilości ani kosztu', () => {
+    const r = MM.engine.compute({ ...base,
+      transactions: [tx('2025-01-02', 'BUY', 'AAA', 10, 100), tx('2025-06-01', 'DIVIDEND', 'AAA', 10, 2, { fee: 3 })],
+      quotes: { AAA: quote(100, 100) } });
+    const p = r.positions[0];
+    expect(p.dividends).toBeCloseTo(17);          // 10 × 2 − 3
+    expect(p.dividendsTax).toBeCloseTo(3);
+    expect(p.quantity).toBe(10);
+    expect(p.cost).toBe(1000);
+    expect(p.pnl).toBeCloseTo(17);
+    expect(p.pnlPct).toBeCloseTo(1.7);
+    expect(p.realized).toBe(0);                   // „realized” to nadal tylko sprzedaże
+  });
+
+  it('dywidenda po zamknięciu cyklu trafia do tego cyklu; bez pozycji → ostrzeżenie', () => {
+    const r = MM.engine.compute({ ...base,
+      transactions: [tx('2025-01-02', 'BUY', 'AAA', 10, 100), tx('2025-03-01', 'SELL', 'AAA', 10, 110), tx('2025-04-01', 'DIVIDEND', 'AAA', 10, 1),
+                     tx('2025-04-01', 'DIVIDEND', 'ZZZ', 5, 1)],
+      quotes: {} });
+    expect(r.closed[0].pnl).toBeCloseTo(110);     // 100 ze sprzedaży + 10 dywidendy
+    expect(r.warnings.some(w => w.code === 'DIVIDEND_NO_POSITION' && w.params.ticker === 'ZZZ')).toBe(true);
+  });
+
+  it('split 10:1 zwiększa ilość, obniża średnią cenę, koszt i wynik bez zmian', () => {
+    const r = MM.engine.compute({ ...base,
+      transactions: [tx('2025-01-02', 'BUY', 'AAA', 5, 1000), tx('2025-03-01', 'SPLIT', 'AAA', 10, 0)],
+      quotes: { AAA: quote(120, 120) } });
+    const p = r.positions[0];
+    expect(p.quantity).toBe(50);
+    expect(p.avgCost).toBeCloseTo(100);
+    expect(p.cost).toBe(5000);
+    expect(p.pnl).toBeCloseTo(1000);              // 50 × 120 − 5000
+  });
+
+  it('split odwrotny (0.5) i sprzedaż po splicie liczone na nowej ilości', () => {
+    const r = MM.engine.compute({ ...base,
+      transactions: [tx('2025-01-02', 'BUY', 'AAA', 10, 10), tx('2025-03-01', 'SPLIT', 'AAA', 0.5, 0), tx('2025-04-01', 'SELL', 'AAA', 5, 30)],
+      quotes: {} });
+    expect(r.closed).toHaveLength(1);
+    expect(r.closed[0].pnl).toBeCloseTo(50);      // 5 szt. po 30 = 150, koszt 5 × 20 = 100
+    expect(r.closed[0].totalBoughtQty).toBe(5);
+  });
+
+  it('split bez pozycji jest ignorowany z ostrzeżeniem', () => {
+    const r = MM.engine.compute({ ...base, transactions: [tx('2025-03-01', 'SPLIT', 'AAA', 2, 0)], quotes: {} });
+    expect(r.warnings.some(w => w.code === 'SPLIT_NO_POSITION')).toBe(true);
+  });
+});

@@ -297,3 +297,21 @@ describe('buildPortfolio_ (integracja na atrapach)', () => {
     expect(orig).toBeTypeOf('function');
   });
 });
+
+describe('typy transakcji: DIVIDEND i SPLIT', () => {
+  const mk = rows => new FakeSheet('Stocks', [['Trade Date', 'Settle Date', 'Type', 'Ticker', 'Quantity', 'Price', 'Currency', 'Fee', 'FX PLN (auto)', 'Note'], ...rows]);
+  it('rozpoznaje aliasy, split bez ceny jest poprawny, dywidenda bez ceny nie', () => {
+    const g = loadGas({ sheets: [mk([
+      ['2025-01-02', '', 'kupno', 'AAA', 10, 100, 'USD', 0, '', ''],
+      ['2025-06-01', '', 'Dywidenda', 'AAA', 10, 0.5, 'USD', 0.75, '', ''],
+      ['2025-07-01', '', 'split', 'AAA', 2, '', '', '', '', ''],
+      ['2025-08-01', '', 'DIVIDEND', 'AAA', 20, '', 'USD', 0, '', '']
+    ])] });
+    const warnings = [];
+    const tx = g.fn.readTransactions_(g.ss, 'Stocks', 'STOCK', 'Europe/Warsaw', warnings);
+    expect(tx.map(t => t.type)).toEqual(['BUY', 'DIVIDEND', 'SPLIT']);
+    expect(tx[2]).toMatchObject({ quantity: 2, price: 0 });
+    expect(tx[1].fee).toBe(0.75);
+    expect(warnings.find(w => w.code === 'SKIPPED_ROW').params.fields).toMatch(/Price/);
+  });
+});
