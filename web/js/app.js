@@ -2,7 +2,10 @@
 (function (MM) {
   'use strict';
 
-  const APP_VERSION = '1.7.1';
+  // Wersja pochodzi z package.json (Vite podstawia ją przy budowaniu).
+  const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
+  // Najstarsza wersja Code.gs, z którą aplikacja działa w pełni (starsza → komunikat „zaktualizuj skrypt”).
+  const RECOMMENDED_BACKEND = '1.7.1';
   const KEY_PREFS = 'mm.prefs';
   const AUTO_REFRESH_MS = 60_000;
 
@@ -57,6 +60,7 @@
     isDemo: false,
     loading: false,
     error: null,
+    offline: false,
     lastFetchAt: 0,
     hoveredId: null,
     lockedId: null,
@@ -125,6 +129,8 @@
     btnLangPl: $('btn-lang-pl'),
     btnSaveConfig: $('btn-save-config'),
     btnReloadApp: $('btn-reload-app'),
+    updateToast: $('update-toast'),
+    btnUpdateNow: $('btn-update-now'),
     btnDemo: $('btn-demo'),
     btnDisconnect: $('btn-disconnect'),
     dlgAi: $('dlg-ai'),
@@ -182,6 +188,7 @@
     }
     state.isDemo = false;
     state.error = null;
+    state.offline = false;
     setLoading(true);
     if (!state.payload) showSkeleton();
     else renderNotice();
@@ -194,6 +201,7 @@
       recomputeAndRender();
     } catch (err) {
       state.error = err.message || T('connError');
+      state.offline = !!err.network && (typeof navigator !== 'undefined' && navigator.onLine === false);
       if (state.payload) {
         recomputeAndRender();
       } else {
@@ -290,8 +298,33 @@
     return `<span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full ${dot}"></span>${f.esc(label)}</span>`;
   }
 
+  function versionLt(a, b) {
+    const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+    for (let i = 0; i < 3; i++) {
+      const x = pa[i] || 0, y = pb[i] || 0;
+      if (x !== y) return x < y;
+    }
+    return false;
+  }
+
+  function backendOutdated() {
+    const v = state.payload && state.payload.appVersion;
+    return !state.isDemo && /^\d+\.\d+/.test(String(v || '')) && versionLt(v, RECOMMENDED_BACKEND) &&
+      sessionStorage.getItem('mm.dismissBackend') !== '1';
+  }
+
   function renderNotice() {
     const f = F();
+    if (state.error && state.offline && state.payload) {
+      const ts = Date.parse(state.payload.generatedAt || '');
+      const when = isFinite(ts) ? f.dateTime(Math.floor(ts / 1000)) : '—';
+      el.notice.className = 'mb-4 rounded-2xl border border-slate-200 bg-slate-100 px-4 py-3 text-xs sm:text-sm text-slate-700 flex items-center justify-between gap-3 flex-wrap';
+      el.notice.innerHTML = `
+        <span><strong>${f.esc(T('offlineTitle'))}</strong> ${f.esc(T('offlineText', { when }))}</span>
+        <button id="notice-retry" type="button" class="px-3 py-1 rounded-lg bg-slate-800 text-white text-xs font-semibold">${f.esc(T('retry'))}</button>`;
+      $('notice-retry').addEventListener('click', () => refresh({ fresh: true }));
+      return;
+    }
     if (state.error) {
       el.notice.className = 'mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs sm:text-sm text-rose-800 flex items-center justify-between gap-3 flex-wrap';
       el.notice.innerHTML = `
@@ -310,6 +343,14 @@
         <span><strong>${f.esc(T('demoBannerTitle'))}</strong> ${f.esc(T('demoBannerText'))}</span>
         <button id="notice-connect" type="button" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold">${f.esc(T('connectSheet'))}</button>`;
       $('notice-connect').addEventListener('click', openSettings);
+      return;
+    }
+    if (backendOutdated()) {
+      el.notice.className = 'mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-900 flex items-center justify-between gap-3 flex-wrap';
+      el.notice.innerHTML = `
+        <span><strong>${f.esc(T('backendOldTitle'))}</strong> ${f.esc(T('backendOldText', { v: state.payload.appVersion, need: RECOMMENDED_BACKEND }))}</span>
+        <button id="notice-dismiss" type="button" class="px-3 py-1 rounded-lg bg-white border border-amber-200 text-amber-800 text-xs font-semibold">${f.esc(T('dismiss'))}</button>`;
+      $('notice-dismiss').addEventListener('click', () => { sessionStorage.setItem('mm.dismissBackend', '1'); renderNotice(); });
       return;
     }
     el.notice.className = 'hidden mb-4';
@@ -1186,9 +1227,21 @@
       refresh({ fresh: true });
     });
 
-    el.btnReloadApp.addEventListener('click', () => {
+    el.btnReloadApp.addEventListener('click', async () => {
+      // Awaryjne przeładowanie: usuwa service worker i jego pamięć podręczną, potem ładuje aplikację od nowa.
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(r => r.unregister()));
+        }
+        if (window.caches) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        }
+      } catch (e) { /* ignorujemy */ }
       location.replace(`${location.pathname}?r=${Date.now()}`);
     });
+    el.btnUpdateNow.addEventListener('click', () => { if (pendingUpdate) pendingUpdate(); });
     el.btnDemo.addEventListener('click', () => { el.dlgSettings.close(); enterDemo(); });
     el.btnDisconnect.addEventListener('click', () => {
       if (!confirm(T('confirmDisconnect'))) return;
@@ -1235,6 +1288,16 @@
       }
     });
   }
+
+  // Komunikat o nowej wersji (wywoływany z main.js, gdy service worker pobierze aktualizację)
+  let pendingUpdate = null;
+  MM.ui = {
+    showUpdate(apply) {
+      pendingUpdate = apply;
+      el.updateToast.classList.remove('hidden');
+      el.updateToast.classList.add('flex');
+    }
+  };
 
   function init() {
     el.appVersion.textContent = APP_VERSION;

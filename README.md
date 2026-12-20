@@ -9,8 +9,18 @@ Lekki, przejrzysty dashboard portfela inwestycyjnego zasilany **Arkusza Google**
 
 ## Struktura projektu
 - `apps-script/` — kod backendu ([Code.gs](apps-script/Code.gs)) wklejany do Arkusza Google.
-- `web/` — statyczny frontend publikowany na GitHub Pages (działa bez budowania).
+- `web/` — kod frontendu (PWA); GitHub Actions buduje go Vite'em i publikuje na GitHub Pages.
+- `tests/` — testy silnika obliczeń (`npm test`).
 - `docs/` — [PRD](docs/PRD.md), [instrukcja uruchomienia](docs/SETUP.md), [changelog](docs/CHANGELOG.md).
 
 ## Szybki start
 Zobacz krok po kroku w [docs/SETUP.md](docs/SETUP.md).
+
+## Rozwój lokalny (opcjonalnie)
+```bash
+npm install
+npm run dev      # serwer deweloperski
+npm test         # testy silnika obliczeń
+npm run build    # budowanie do dist/
+```
+Użytkownik końcowy niczego nie buduje — wystarczy adres aplikacji z GitHub Pages.

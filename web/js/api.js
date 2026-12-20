@@ -64,7 +64,9 @@
       if (e && e.name === 'AbortError') {
         throw new Error('Przekroczono czas odpowiedzi API (25 s). Spróbuj ponownie.');
       }
-      throw new Error('Brak połączenia z API. Sprawdź internet lub adres Web App.');
+      const netErr = new Error('Brak połączenia z API. Sprawdź internet lub adres Web App.');
+      netErr.network = true;
+      throw netErr;
     } finally {
       if (timer) clearTimeout(timer);
     }

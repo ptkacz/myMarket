@@ -1,5 +1,14 @@
 # Changelog — myMarket
 
+## [1.8.0] — 2026-12-20
+- **Nowoczesne podanie aplikacji (Vite):** frontend jest budowany przez GitHub Actions (`npm run build` → `dist/`). Kod aplikacji pozostaje w JavaScript i działa tak samo, ale pliki dostają unikalne nazwy (telefon zawsze pobiera świeże), a wersja jest w jednym miejscu — `package.json` (znikły ręczne `?v=` w HTML).
+- **Skompilowany Tailwind** zamiast `cdn.tailwindcss.com`: do aplikacji trafia mały gotowy plik CSS (ok. 25 KB, 6 KB po kompresji) — koniec z mignięciem nieostylowanej strony przy starcie.
+- **Czcionka Inter w pakiecie aplikacji** (łacina + polskie znaki) zamiast Google Fonts — wygląd nie zależy od internetu.
+- **Service worker (PWA offline):** aplikacja zapisuje swoje pliki na telefonie, otwiera się natychmiast i bez internetu. Bez sieci pokazuje ostatnie zapisane dane z komunikatem „Offline. Showing data saved on …”. Zapytania do API (Apps Script) nigdy nie są cache'owane przez service worker.
+- **Aktualizacje:** po wdrożeniu nowej wersji pojawia się komunikat „New version available · Refresh”. Aplikacja sprawdza aktualizacje przy każdym powrocie do niej i co godzinę. Przycisk `Reload app` w Ustawieniach działa teraz jako awaryjny reset (usuwa service worker i jego pamięć podręczną, potem ładuje aplikację od nowa).
+- **Kontrola wersji backendu:** gdy `Code.gs` w arkuszu jest starszy niż zalecany (v1.7.1), aplikacja pokazuje zamykany komunikat z instrukcją aktualizacji. `Code.gs` bez zmian.
+- **CI:** testy → budowanie → publikacja `dist/`.
+
 ## [1.7.1] — 2026-12-20
 - **Kolory bez automatycznego przydzielania:** backend nie wpisuje już kolorów do arkusza — kolory w `Instruments` i `Categories` ustawia wyłącznie użytkownik. Spółki i kategorie bez koloru dostają w aplikacji kolor zastępczy (wyliczany z nazwy, tylko do wyświetlenia, nic nie jest zapisywane).
 - **Legenda kolorów w arkuszu:** `myMarket → 1. Setup sheet` dodaje obok danych w `Instruments` (kolumny I–K) i `Categories` (kolumny D–F) legendę 20 kolorów: próbka, kod `#HEX` do skopiowania i nazwa. Legenda trafia tylko w pusty obszar — istniejące dane nie są nadpisywane.

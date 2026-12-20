@@ -61,7 +61,7 @@ flowchart LR
 |---|---|
 | **Arkusz Google + Apps Script jako backend** | Zero serwerów i kosztów; skrypt kopiuje się razem z arkuszem, więc każdy użytkownik ma prywatny backend z dostępem wyłącznie do własnego pliku. Pobieranie kursów po stronie skryptu omija CORS. |
 | **Hosting frontendu: GitHub Pages** | Darmowy, automatyczne wdrożenie przez GitHub Actions (`.github/workflows/pages.yml`) z katalogu `web/`. Repozytorium publiczne bez żadnych prywatnych danych i tokenów. |
-| **Frontend bez bundlera (modułowy JS + Tailwind CDN)** | Zero wymagań instalacyjnych; czysty podział na moduły (`i18n.js`, `format.js`, `demo.js`, `api.js`, `engine.js`, `chart.js`, `ai-export.js`, `app.js`) + cache-busting `?v=x.y.z`. |
+| **Frontend: modułowy JS budowany przez Vite + skompilowany Tailwind + service worker (PWA)** | Czysty podział na moduły (`i18n.js`, `format.js`, `demo.js`, `api.js`, `engine.js`, `chart.js`, `ai-export.js`, `app.js`, wejście `main.js`). Budowanie robi GitHub Actions — użytkownik niczego nie instaluje. Unikalne nazwy plików zastępują `?v=`, service worker daje start offline i komunikat o aktualizacji. Wersja tylko w `package.json`. |
 | **Backend zwraca surowe dane, frontend liczy** | Przełączniki (spółki/kategorie, otwarte/wszystkie/zamknięte, gotówka, krypto, pre/post, sortowanie, język) działają natychmiast bez ponownego zapytania. |
 | **Własny wykres SVG (port z prototypu)** | Zachowuje dokładny wygląd i animacje prototypu bez zewnętrznych bibliotek wykresowych. |
 
@@ -174,6 +174,7 @@ Kolumna `FX PLN (auto)` dla transakcji w `PLN` uzupełniana jest automatycznie z
 | **v1.4 — Watchlist** | Zakładka `Watchlist` w arkuszu (selektywna migracja bez ruszania danych), przełącznik `Portfolio | Watchlist` z licznikiem trafień, progi `Kup ≤` / `Sprzedaj ≥`, podświetlenie trafień i blisko celu (≤ 5%), karta szczegółów z notatką i earnings, sekcja Watchlist w eksporcie AI. | Gotowe |
 | **v1.5 — Angielski arkusz + BTC (PLN/NBP + Fee BTC)** | Standaryzacja arkusza na język angielski (niedestrukcyjna migracja), automatyczne historyczne kursy USD/PLN z API NBP (Tabela A, D-1) w `FX PLN (auto)`, przeliczanie transakcji PLN → USD w `engine.js` oraz kolumna `Fee BTC` w zakładce `Crypto`. | Gotowe |
 | **v1.7 — Poprawki obliczeń** | Cykle pozycji (ponowne wejście = nowy cykl), poprawna zmiana dzienna dla transakcji z dziś, stałe kolory zapisywane do arkusza, testy silnika w CI. | Gotowe |
+| **v1.8 — Podanie aplikacji** | Vite, skompilowany Tailwind, czcionka w pakiecie, service worker (offline + komunikat o aktualizacji), kontrola wersji `Code.gs`, testy → build → deploy w CI. | Gotowe |
 | **v1.7.1 — Kolory ręczne** | Wycofane automatyczne wpisywanie kolorów do arkusza; legenda 20 kolorów do skopiowania w `Instruments` i `Categories`. | Gotowe |
 | **v1.6 — Widok PLN i podatki (PIT-38)** | Przełącznik waluty widoku **USD / PLN** (z bieżącym kursem `USDPLN=X`), wynik w PLN z różnicami kursowymi, opcja metody kosztu **FIFO** pod PIT-38. | Następny krok |
 | **v1.7 — Rynki spoza USA i wielowalutowość** | Obsługa spółek w PLN (GPW, np. `CDR.WA`), EUR (np. `SAP.DE`), GBP itp. — przeliczanie walut w locie, gotówka wielowalutowa. | Planowane |

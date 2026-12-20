@@ -14,11 +14,6 @@
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
 
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/app.css?v=1.7.1" />
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen antialiased selection:bg-blue-100 selection:text-blue-900">
 
@@ -174,6 +169,12 @@
     <p class="text-center text-[11px] text-slate-400 mt-6">myMarket v<span id="app-version"></span> · <span data-i18n="footerApp">data from your Google Sheet · quotes: Yahoo Finance / Google Finance</span></p>
   </div>
 
+  <!-- New version available (service worker) -->
+  <div id="update-toast" class="hidden fixed z-50 left-3 right-3 sm:left-auto sm:right-6 sm:w-80 bg-slate-900 text-white rounded-2xl shadow-xl px-4 py-3 text-sm items-center justify-between gap-3" style="bottom:max(0.75rem, env(safe-area-inset-bottom))" role="status">
+    <span data-i18n="updateAvailable">New version available.</span>
+    <button id="btn-update-now" type="button" class="px-3 py-1.5 rounded-lg bg-white text-slate-900 text-xs font-semibold shrink-0" data-i18n="updateNow">Refresh</button>
+  </div>
+
   <!-- Tooltip (pointer devices only) -->
   <div id="floating-tooltip" class="fixed z-50 pointer-events-none opacity-0 transition-opacity duration-150 bg-slate-900/95 backdrop-blur-md text-white rounded-2xl shadow-xl border border-slate-700/80 p-4 w-72 text-sm" style="left:0;top:0"></div>
 
@@ -245,13 +246,6 @@
     </div>
   </dialog>
 
-  <script src="js/i18n.js?v=1.7.1"></script>
-  <script src="js/format.js?v=1.7.1"></script>
-  <script src="js/demo.js?v=1.7.1"></script>
-  <script src="js/api.js?v=1.7.1"></script>
-  <script src="js/engine.js?v=1.7.1"></script>
-  <script src="js/chart.js?v=1.7.1"></script>
-  <script src="js/ai-export.js?v=1.7.1"></script>
-  <script src="js/app.js?v=1.7.1"></script>
+  <script type="module" src="./js/main.js"></script>
 </body>
 </html>
