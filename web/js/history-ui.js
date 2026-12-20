@@ -8,7 +8,7 @@
   const cache = new Map();           // klucz → { ts, series }
   const CACHE_MS = 30 * 60 * 1000;
   let ctx = null;                    // { getState: () => state, F: () => format }
-  let ui = { range: '1Y', mode: 'pct', bars: 'off', loading: false, error: null, key: null, series: null, built: null };
+  let ui = { barSel: null, range: '1Y', mode: 'pct', bars: 'off', loading: false, error: null, key: null, series: null, built: null };
   let elBody, elDetails;
 
   function init(c) {
@@ -20,9 +20,10 @@
       const b = e.target.closest('[data-h]');
       if (!b) return;
       const [k, v] = b.dataset.h.split(':');
-      if (k === 'range') ui.range = v;
+      if (k === 'range') { ui.range = v; ui.barSel = null; }
       if (k === 'mode') ui.mode = v;
-      if (k === 'bars') ui.bars = ui.bars === v ? 'off' : v;
+      if (k === 'bars') { ui.bars = ui.bars === v ? 'off' : v; ui.barSel = null; }
+      if (k === 'bar') ui.barSel = ui.barSel === v ? null : v;
       draw();
     });
   }
@@ -141,9 +142,11 @@
     const every = Math.ceil(bars.length / 8);
     const rects = bars.map((b, i) => {
       const x0 = PL + i * bw + bw * 0.12, w = bw * 0.76;
+      const sel = ui.barSel === b.key;
       const y1 = y(Math.max(b.amount, 0)), y2 = y(Math.min(b.amount, 0));
       const lbl = i % every === 0 ? `<text x="${x0 + w / 2}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#94a3b8">${b.key}</text>` : '';
-      return `<rect x="${x0.toFixed(1)}" y="${y1.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(1, y2 - y1).toFixed(1)}" rx="2" fill="${b.amount >= 0 ? '#10b981' : '#f43f5e'}"><title>${b.key}: ${fmtY(b.amount)}</title></rect>${lbl}`;
+      const hit = `<rect data-h="bar:${b.key}" x="${(PL + i * bw).toFixed(1)}" y="${PT}" width="${bw.toFixed(1)}" height="${H - PT - PB}" fill="transparent" style="cursor:pointer"/>`;
+      return `<rect x="${x0.toFixed(1)}" y="${y1.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(1, y2 - y1).toFixed(1)}" rx="2" fill="${b.amount >= 0 ? '#10b981' : '#f43f5e'}" ${ui.barSel && !sel ? 'opacity="0.35"' : ''}/>${lbl}${hit}`;
     }).join('');
     return `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" role="img">${grid}<line x1="${PL}" x2="${W - PR}" y1="${y(0)}" y2="${y(0)}" stroke="#94a3b8"/>${rects}</svg>`;
   }
@@ -195,11 +198,17 @@
 
     // słupki podążają za wybranym zakresem (zdarzenia po dniu bazowym zakresu)
     const barEvents = ui.range === 'ALL' ? b.realized : b.realized.filter(e => e.date > first.date);
+    const barData = ui.bars === 'off' ? [] : MM.history.realizedBars(barEvents, ui.bars, first.date, last.date);
+    const selBar = barData.find(x => x.key === ui.barSel);
+    const barInfo = `<div class="text-xs h-5 mb-1 tabular-nums">${selBar
+      ? `<span class="text-slate-500">${f.esc(selBar.key)}:</span> <strong class="${f.gainClass(selBar.amount)}">${f.signedMoney(selBar.amount, cur)}</strong>`
+      : `<span class="text-slate-400">${f.esc(T('histBarTap'))}</span>`}</div>`;
     const barsHtml = ui.bars === 'off' ? '' : `
       <div class="mt-4 pt-3 border-t border-slate-100">
         <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">${f.esc(T('histRealizedTitle', { by: T(ui.bars === 'year' ? 'histYearly' : 'histMonthly') }))}</div>
         <p class="text-[11px] text-slate-400 mb-1">${f.esc(T('histRealizedHint'))}</p>
-        ${barChart(MM.history.realizedBars(barEvents, ui.bars, first.date, last.date), fmtMoney)}
+        ${barInfo}
+        ${barChart(barData, fmtMoney)}
       </div>`;
 
     const notes = [];

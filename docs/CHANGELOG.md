@@ -1,5 +1,8 @@
 # Changelog — myMarket
 
+## [1.12.2] — 2026-12-20
+- **Słupki realized result są klikalne:** dotknięcie (lub kliknięcie) słupka pokazuje nad wykresem jego okres i wartość (np. `2025-08: +$400.00`), a pozostałe słupki przygasają; ponowne dotknięcie odznacza. Cały pionowy pas słupka jest obszarem dotyku (łatwo trafić także w niskie słupki).
+
 ## [1.12.1] — 2026-12-20 (poprawki karty historii, tylko frontend)
 - **Nowa nazwa i podpis karty:** „Historia portfela” + opis „Wszystkie pozycje, także zamknięte · bez gotówki · reaguje na przełącznik Crypto”.
 - **Kręcące się kółko** z napisem „Ładuję historię cen…” zamiast szarego prostokąta.
