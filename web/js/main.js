@@ -6,8 +6,10 @@ import './format.js';
 import './demo.js';
 import './api.js';
 import './engine.js';
+import './history.js';
 import './chart.js';
 import './ai-export.js';
+import './history-ui.js';
 import './app.js';
 
 import { registerSW } from 'virtual:pwa-register';

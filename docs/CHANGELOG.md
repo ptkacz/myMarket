@@ -1,5 +1,16 @@
 # Changelog — myMarket
 
+## [1.12.0] — 2026-12-20 (etap 4b: historia wartości portfela i wykres)
+- **Nowa karta „Wynik w czasie”** pod listą pozycji (rozwijana; dane pobierają się dopiero po rozwinięciu):
+  - przełącznik **% / $** i zakresy **1M · 3M · YTD · 1Y · All**;
+  - **%:** stopa zwrotu portfela (TWR — niezależna od tego, kiedy dopłacałeś) na tle **S&P 500** (SPY, z dywidendami);
+  - **$:** wartość portfela i koszt nabycia w czasie;
+  - dotknięcie/najechanie na wykres pokazuje datę i wartość; opcjonalne **słupki zrealizowanego wyniku** (sprzedaże + dywidendy netto) miesięcznie lub rocznie.
+- **Historia jest odtwarzana z Twoich transakcji i dziennych cen z Yahoo** — wykres od razu sięga pierwszej transakcji, nic nie trzeba zbierać (nie ma zakładki `History`). Splity z zakładki `Stocks` są uwzględniane (ilości przeliczane na ceny skorygowane).
+- **Backend:** nowa akcja `history` (dzienne ceny, cache 1 h na symbol, do 40 symboli). Wymaga aktualizacji `Code.gs`.
+- **Zasady liczenia:** gotówka nie wchodzi do wykresu; dzienny zwrot wg zmodyfikowanej metody Dietza (zakupy ważone połową dnia), co chroni przed zawyżeniem stopy zwrotu przy dużym zakupie do małego portfela; braki cen oznaczane notką pod wykresem; tryb demo ma sztuczne ceny.
+- **Testy:** 10 nowych testów (wartość, TWR, S&P, split, dywidenda, zakresy, zamknięcie pozycji, backend `history`).
+
 ## [1.11.0] — 2026-12-20 (etap 4a: dywidendy i splity)
 - **Nowe typy transakcji** w zakładce `Stocks` (lista rozwijana w kolumnie `Type`): `DIVIDEND` i `SPLIT` (aliasy: `dywidenda`, `podział`).
   - `DIVIDEND`: `Quantity` = liczba akcji, `Price` = dywidenda brutto na akcję, `Fee` = łączny podatek u źródła. Do wyniku wlicza się kwota netto (brutto − podatek). Dywidenda nie zmienia ilości ani kosztu pozycji; jeśli cykl już zamknięto, trafia do ostatniego zamkniętego cyklu.

@@ -135,6 +135,17 @@
           <div id="warnings" class="hidden mt-4"></div>
         </div>
       </div>
+
+      <!-- Performance over time (lazy-loaded) -->
+      <section id="history-section" class="px-4 sm:px-8 pb-6 sm:pb-8">
+        <details id="history-details" class="group rounded-2xl border border-slate-200/80 bg-white">
+          <summary class="flex items-center justify-between gap-2 cursor-pointer select-none px-4 py-3.5 list-none">
+            <span class="text-sm font-bold uppercase tracking-wider text-slate-500" data-i18n="histTitle">Performance over time</span>
+            <span class="text-slate-400 text-xs transition-transform group-open:rotate-180" aria-hidden="true">▾</span>
+          </summary>
+          <div id="history-body" class="px-4 pb-4"></div>
+        </details>
+      </section>
       </div>
 
       <!-- Watchlist view -->

@@ -10,7 +10,7 @@
  */
 
 const API_VERSION = 1;
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.12.0';
 
 const SHEETS = {
   START: 'Start',
@@ -131,6 +131,7 @@ function doGet(e) {
     const action = p.action || 'portfolio';
     if (action === 'ping') return json_({ ok: true, apiVersion: API_VERSION, appVersion: APP_VERSION });
     if (action === 'portfolio') return json_(buildPortfolio_({ fresh: p.fresh === '1' }));
+    if (action === 'history') return json_(getHistory_(String(p.symbols || '').split(',').filter(Boolean), String(p.from || ''), p.fresh === '1'));
     return json_({ error: 'UNKNOWN_ACTION', message: 'Unknown action: ' + action });
   } catch (err) {
     return json_({ error: 'SERVER_ERROR', message: String((err && err.message) || err) });
@@ -669,6 +670,64 @@ function fetchYahoo_(symbols) {
       const r = data && data.chart && data.chart.result && data.chart.result[0];
       if (r && r.meta && typeof r.meta.regularMarketPrice === 'number') out[symbols[i]] = parseYahooChart_(r);
     } catch (e) { /* skip single symbol */ }
+  });
+  return out;
+}
+
+/**
+ * Historia dziennych cen (do wykresu wartości portfela i porównania z indeksem).
+ * Zwraca dla każdego symbolu: d = dni od 1970-01-01, c = zamknięcie (korygowane o splity),
+ * a = zamknięcie korygowane o splity i dywidendy (total return — używane dla S&P 500).
+ * Cache 1 h na symbol (kurs „dzisiaj” frontend bierze z bieżących notowań).
+ */
+function getHistory_(symbols, fromIso, fresh) {
+  const out = { apiVersion: API_VERSION, series: {}, missing: [] };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromIso)) return { error: 'BAD_REQUEST', message: 'Parameter from must be YYYY-MM-DD.' };
+  symbols = symbols.slice(0, 40).map(function (x) { return String(x).trim(); }).filter(Boolean);
+  const cache = CacheService.getScriptCache();
+  const keyOf = function (sym) { return 'h2_' + sym + '_' + fromIso.slice(0, 7); };
+  const hit = fresh ? {} : cache.getAll(symbols.map(keyOf));
+  const todo = [];
+  symbols.forEach(function (sym) {
+    const raw = hit[keyOf(sym)];
+    if (raw) { try { out.series[sym] = JSON.parse(raw); return; } catch (e) { /* refetch */ } }
+    todo.push(sym);
+  });
+  if (!todo.length) return out;
+  const p1 = Math.floor(Date.parse(fromIso + 'T00:00:00Z') / 1000) - 7 * 86400;
+  const p2 = nowSec_() + 86400;
+  let responses = [];
+  try {
+    responses = UrlFetchApp.fetchAll(todo.map(function (sym) {
+      return {
+        url: 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) +
+          '?period1=' + p1 + '&period2=' + p2 + '&interval=1d',
+        muteHttpExceptions: true,
+        headers: { 'User-Agent': 'Mozilla/5.0 (myMarket portfolio dashboard)' }
+      };
+    }));
+  } catch (e) { responses = []; }
+  todo.forEach(function (sym, i) {
+    const res = responses[i];
+    try {
+      if (!res || res.getResponseCode() !== 200) throw new Error('http');
+      const r = JSON.parse(res.getContentText()).chart.result[0];
+      const ts = r.timestamp || [];
+      const q = (r.indicators.quote && r.indicators.quote[0] && r.indicators.quote[0].close) || [];
+      const ac = (r.indicators.adjclose && r.indicators.adjclose[0] && r.indicators.adjclose[0].adjclose) || [];
+      const d = [], c = [], a = [];
+      for (let k = 0; k < ts.length; k++) {
+        if (typeof q[k] !== 'number') continue;
+        d.push(Math.floor(ts[k] / 86400));
+        c.push(round_(q[k], 4));
+        a.push(round_(typeof ac[k] === 'number' ? ac[k] : q[k], 4));
+      }
+      if (!d.length) throw new Error('empty');
+      out.series[sym] = { d: d, c: c, a: a };
+      try { cache.put(keyOf(sym), JSON.stringify(out.series[sym]), 3600); } catch (e) { /* za duże dla cache — pomijamy */ }
+    } catch (e) {
+      out.missing.push(sym);
+    }
   });
   return out;
 }

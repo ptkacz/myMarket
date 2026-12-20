@@ -84,5 +84,40 @@
     };
   }
 
-  MM.demo = { payload };
+  /** Sztuczna historia cen do trybu demo: deterministyczny „spacer losowy” liczony wstecz od ceny bieżącej. */
+  function history(symbols, from, endPrices, anchors) {
+    const series = {};
+    const today = Math.floor(Date.now() / 86400000);
+    const start = Math.floor(Date.parse(from + 'T00:00:00Z') / 86400000) - 7;
+    symbols.forEach(sym => {
+      let seed = 0;
+      for (let i = 0; i < sym.length; i++) seed = (seed * 31 + sym.charCodeAt(i)) >>> 0;
+      const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      const days = [];
+      for (let d = today; d >= start; d--) {
+        const wd = new Date(d * 86400000).getUTCDay();
+        if (sym.endsWith('-USD') || (wd !== 0 && wd !== 6)) days.push(d);
+      }
+      const drift = sym === 'SPY' ? 0.0004 : 0.0003;
+      const vol = sym === 'SPY' ? 0.006 : (sym.endsWith('-USD') ? 0.014 : 0.008);
+      let price = endPrices[sym] || (sym === 'SPY' ? 620 : 100);
+      const c = [], dd = [];
+      const an = anchors && anchors[sym] && anchors[sym].length
+        ? anchors[sym].map(([iso, px]) => [Math.floor(Date.parse(iso + 'T00:00:00Z') / 86400000), px]).sort((x, y) => x[0] - y[0]) : null;
+      days.forEach(d => {
+        if (an) {
+          // pozycje z transakcjami: cena „przechodzi” przez ceny transakcji (interpolacja + drobny szum)
+          let px;
+          if (d <= an[0][0]) px = an[0][1];
+          else if (d >= an[an.length - 1][0]) px = an[an.length - 1][1];
+          else { let i = 0; while (an[i + 1][0] < d) i++; const [d0, p0] = an[i], [d1, p1] = an[i + 1]; px = p0 + (p1 - p0) * (d - d0) / (d1 - d0); }
+          c.push(+(px * (1 + (rnd() - 0.5) * 0.012)).toFixed(2)); dd.push(d);
+        } else { c.push(+price.toFixed(2)); dd.push(d); price = price / (1 + drift + (rnd() - 0.5) * 2 * vol); }
+      });
+      series[sym] = { d: dd.reverse(), c: c.reverse(), a: c.slice() };
+    });
+    return { series, missing: [] };
+  }
+
+  MM.demo = { payload, history };
 })(window.MM = window.MM || {});

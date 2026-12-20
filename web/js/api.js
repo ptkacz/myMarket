@@ -84,5 +84,27 @@
     return data;
   }
 
-  MM.api = { getConfig, saveConfig, clearConfig, configFromHash, getCached, setCached, fetchPortfolio };
+  /** Dzienne ceny historyczne (do wykresu wartości portfela). Zwraca { series, missing }. */
+  async function fetchHistory(cfg, symbols, from) {
+    const url = new URL(cfg.api);
+    url.searchParams.set('action', 'history');
+    url.searchParams.set('token', cfg.token);
+    url.searchParams.set('symbols', symbols.join(','));
+    url.searchParams.set('from', from);
+    let res;
+    try {
+      res = await fetch(url.toString(), { method: 'GET', redirect: 'follow', cache: 'no-store' });
+    } catch (e) {
+      const netErr = new Error(MM.i18n.t('err_network'));
+      netErr.network = true;
+      throw netErr;
+    }
+    if (!res.ok) throw new Error(MM.i18n.t('err_http', { status: res.status }));
+    let data;
+    try { data = await res.json(); } catch (e) { throw new Error(MM.i18n.t('err_notJson')); }
+    if (data.error) throw new Error(data.message || data.error);
+    return data;
+  }
+
+  MM.api = { getConfig, saveConfig, clearConfig, configFromHash, getCached, setCached, fetchPortfolio, fetchHistory };
 })(window.MM = window.MM || {});

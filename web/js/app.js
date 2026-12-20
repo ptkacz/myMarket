@@ -5,7 +5,7 @@
   // Wersja pochodzi z package.json (Vite podstawia ją przy budowaniu).
   const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
   // Najstarsza wersja Code.gs, z którą aplikacja działa w pełni (starsza → komunikat „zaktualizuj skrypt”).
-  const RECOMMENDED_BACKEND = '1.11.0';
+  const RECOMMENDED_BACKEND = '1.12.0';
   const KEY_PREFS = 'mm.prefs';
   const AUTO_REFRESH_MS = 60_000;
 
@@ -248,6 +248,7 @@
     renderWarnings();
     applyHighlight();
     renderWatchlist();
+    if (MM.historyUi) MM.historyUi.update();
   }
 
   function renderNav() {
@@ -1358,6 +1359,7 @@
     el.appVersion.textContent = APP_VERSION;
     applyStaticTranslations();
     bindEvents();
+    MM.historyUi.init({ getState: () => state });
 
     // Wyczyść jednorazowy parametr ?r= po ręcznym przeładowaniu aplikacji
     if (location.search && new URLSearchParams(location.search).has('r')) {

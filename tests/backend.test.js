@@ -315,3 +315,23 @@ describe('typy transakcji: DIVIDEND i SPLIT', () => {
     expect(warnings.find(w => w.code === 'SKIPPED_ROW').params.fields).toMatch(/Price/);
   });
 });
+
+describe('getHistory_ (dzienne ceny do wykresu)', () => {
+  const day = 20000;
+  const histBody = { chart: { result: [{ timestamp: [day * 86400 + 50000, (day + 1) * 86400 + 50000, (day + 2) * 86400 + 50000],
+    indicators: { quote: [{ close: [10, null, 12.34567] }], adjclose: [{ adjclose: [9.5, 9.6, 11.9] }] } }] } };
+  it('zwraca dni, zamknięcia i korygowane zamknięcia; pomija puste świece; cache 1 h', () => {
+    const g = loadGas({ fetch: url => url.includes('SPY') ? { code: 200, body: histBody } : { code: 404, body: '' } });
+    const r = g.fn.getHistory_(['SPY', 'NOPE'], '2025-01-01', false);
+    expect(r.series.SPY).toEqual({ d: [day, day + 2], c: [10, 12.3457], a: [9.5, 11.9] });
+    expect(r.missing).toEqual(['NOPE']);
+    expect([...g.state.cache.keys()].some(k => k.startsWith('h2_SPY_2025-01'))).toBe(true);
+    const calls = g.state.fetchLog.length;
+    g.fn.getHistory_(['SPY'], '2025-01-01', false);
+    expect(g.state.fetchLog.length).toBe(calls);           // z cache
+  });
+  it('odrzuca zły parametr from', () => {
+    const g = loadGas();
+    expect(g.fn.getHistory_(['SPY'], 'wczoraj', false).error).toBe('BAD_REQUEST');
+  });
+});
