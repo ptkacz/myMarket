@@ -112,7 +112,10 @@ const LEGEND_TITLE = 'Color legend';
 const COLOR_LEGEND = [
   ['#2563EB', 'Blue'], ['#10B981', 'Green'], ['#E11D48', 'Red'], ['#F97316', 'Orange'],
   ['#7C3AED', 'Purple'], ['#06B6D4', 'Cyan'], ['#EAB308', 'Yellow'], ['#DB2777', 'Pink'],
-  ['#0D9488', 'Teal'], ['#64748B', 'Gray']
+  ['#0D9488', 'Teal'], ['#64748B', 'Gray'],
+  ['#4F46E5', 'Indigo'], ['#84CC16', 'Lime'], ['#0EA5E9', 'Sky blue'], ['#92400E', 'Brown'],
+  ['#C026D3', 'Magenta'], ['#166534', 'Dark green'], ['#FB7185', 'Coral'], ['#CA8A04', 'Gold'],
+  ['#1E3A8A', 'Navy'], ['#0F172A', 'Black']
 ];
 
 // ===========================================================================
