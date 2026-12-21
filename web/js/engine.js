@@ -406,9 +406,15 @@
     });
 
     // Udział pozycji w portfelu (otwarte pozycje, bez gotówki) i przekroczenie limitu „Max %”
+    // Akcje i ETF są liczone względem innych akcji/ETF (bez krypto), krypto — względem wszystkich pozycji.
     const posTotal = positions.reduce((s, p) => s + p.value, 0);
+    const stockTotal = positions.reduce((s, p) => s + (p.isCrypto ? 0 : p.value), 0);
     positions.forEach(p => {
-      p.share = posTotal > 0 ? (p.value / posTotal) * 100 : null;
+      const basis = p.isCrypto ? posTotal : stockTotal;
+      p.share = basis > 0 ? (p.value / basis) * 100 : null;
+      p.shareBasis = p.isCrypto ? 'all' : 'stocks';
+      p.shareAll = posTotal > 0 ? (p.value / posTotal) * 100 : null;
+      p.hasCryptoInPortfolio = posTotal - stockTotal > 0;
       p.overMax = p.maxPct !== null && p.share !== null && p.share > p.maxPct + 1e-9;
       if (p.overMax) warnings.push({ level: 'warn', code: 'OVER_MAX', where: p.ticker, params: { ticker: p.ticker, share: p.share.toFixed(1), max: p.maxPct } });
     });

@@ -818,7 +818,7 @@
           <span class="truncate sm:text-right tabular-nums">${f.esc(T('lblEarnings'))}: ${earnVal}</span>
         </div>
         <div class="flex items-center justify-between">${extHtml}</div>
-        ${p.share !== null && p.share !== undefined ? `<div class="truncate tabular-nums">${f.esc(T('lblShare'))}: <strong class="${p.overMax ? 'text-amber-700' : 'font-medium text-slate-700'}">${f.pct(p.share, 1)}</strong>${p.maxPct !== null ? ` <span class="${p.overMax ? 'text-amber-700 font-semibold' : 'text-slate-400'}">(${f.esc(T('lblMaxPct'))} ${f.pct(p.maxPct, 0)}${p.overMax ? ' ⚠' : ''})</span>` : ''}</div>` : ''}
+        ${p.share !== null && p.share !== undefined ? `<div class="tabular-nums"><div class="flex items-center gap-1.5 flex-wrap">${f.esc(T(p.shareBasis === 'stocks' ? 'lblShareStocks' : 'lblShare'))}: <strong class="${p.overMax ? 'text-amber-700' : 'font-medium text-slate-700'}">${f.pct(p.share, 1)}</strong>${p.maxPct !== null ? ` <span class="${p.overMax ? 'text-amber-700 font-semibold' : 'text-slate-400'}">(${f.esc(T('lblMaxPct'))} ${f.pct(p.maxPct, 0)}${p.overMax ? ' ⚠' : ''})</span>` : ''}${p.shareBasis === 'stocks' && p.hasCryptoInPortfolio ? ` <span class="text-slate-400">· ${f.pct(p.shareAll, 1)} ${f.esc(T('lblShareAll'))}</span>` : ''}<button type="button" class="info-btn" data-tip="share" aria-label="${f.esc(T('histInfoLabel'))}">i</button></div><div class="info-bubble hidden" data-tip-body="share">${f.esc(T(p.shareBasis === 'stocks' ? 'tipShareStocks' : 'tipShareAll'))}</div></div>` : ''}
         ${p.note ? `<div class="text-slate-500">${f.esc(T('lblNote'))}: <span class="text-slate-700">${f.esc(p.note)}</span></div>` : ''}
         ${p.dividends ? `<div class="truncate tabular-nums">${f.esc(T('lblDividends'))}: <strong class="${f.gainClass(p.dividends)}">${f.signedMoney(p.dividends, cur)}</strong>${p.dividendsTax > 0 ? ` <span class="text-slate-400">(${f.esc(T('lblDivTax'))} ${f.money(p.dividendsTax, cur)})</span>` : ''}</div>` : ''}
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 tabular-nums">
@@ -1309,6 +1309,19 @@
     });
     el.btnAiShare.addEventListener('click', () => {
       navigator.share({ title: T('aiShareTitle', { name: state.computed.portfolioName }), text: el.aiText.value }).catch(() => {});
+    });
+
+    // Dymki „i” w szczegółach: przycisk przełącza dymek, dotknięcie gdziekolwiek indziej (lub Esc) go zamyka
+    document.addEventListener('click', e => {
+      const btn = e.target.closest('[data-tip]');
+      document.querySelectorAll('[data-tip-body]').forEach(b => {
+        const mine = btn && btn.dataset.tip === b.dataset.tipBody;
+        if (mine && b.classList.contains('hidden')) b.classList.remove('hidden');
+        else b.classList.add('hidden');
+      });
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') document.querySelectorAll('[data-tip-body]').forEach(b => b.classList.add('hidden'));
     });
 
     // Przeciągnięcie panelu szczegółów w dół zamyka go (bottom sheet na telefonie)

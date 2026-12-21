@@ -368,3 +368,22 @@ describe('etap 4c: historia transakcji, notatka, limit udziału', () => {
     expect(r.warnings.filter(w => w.code === 'OVER_MAX').map(w => w.params.ticker)).toEqual(['AAA']);
   });
 });
+
+describe('limit udziału: podstawa dla akcji i krypto', () => {
+  const MM = loadMM('en');
+  const base = { portfolio: { baseCurrency: 'USD' }, categories: [], watchlist: [], earnings: {}, cash: [] };
+  it('akcje liczone względem akcji (bez krypto), krypto względem całości', () => {
+    const r = MM.engine.compute({ ...base,
+      instruments: [{ ticker: 'AAA', name: 'A', assetClass: 'STOCK', maxPct: 40 }, { ticker: 'BBB', name: 'B', assetClass: 'STOCK' }, { ticker: 'BTC', name: 'Bitcoin', assetClass: 'CRYPTO', symbol: 'BTC-USD', maxPct: 50 }],
+      transactions: [tx('2025-01-02', 'BUY', 'AAA', 30, 10), tx('2025-01-02', 'BUY', 'BBB', 70, 10), tx('2025-01-02', 'BUY', 'BTC', 100, 10, { assetClass: 'CRYPTO' })],
+      quotes: { AAA: quote(10, 10), BBB: quote(10, 10), 'BTC-USD': quote(10, 10) } });
+    const by = t => r.positions.find(p => p.ticker === t);
+    expect(by('AAA').share).toBeCloseTo(30);        // 300 / 1000 akcji
+    expect(by('AAA').shareAll).toBeCloseTo(300 / 2000 * 100);
+    expect(by('AAA').shareBasis).toBe('stocks');
+    expect(by('AAA').overMax).toBe(false);          // 30 < 40
+    expect(by('BTC').share).toBeCloseTo(50);        // 1000 / 2000 całości
+    expect(by('BTC').shareBasis).toBe('all');
+    expect(by('BTC').overMax).toBe(false);          // 50 nie przekracza 50
+  });
+});

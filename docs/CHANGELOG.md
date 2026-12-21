@@ -1,5 +1,11 @@
 # Changelog — myMarket
 
+## [1.13.1] — 2026-12-21 (poprawki dymków i udziału, tylko frontend)
+- **Dymki „i” w historii portfela:** krótsze, w formie punktów; usunięty podpis pod tytułem karty.
+- **Zamykanie dymków:** każdy dymek zamyka się dotknięciem w dowolnym miejscu (także w sam dymek) lub klawiszem Esc — dotyczy też dymka „Zrealizowany wynik”.
+- **Udział w portfelu:** akcje/ETF-y liczone są względem pozostałych akcji/ETF-ów (bez krypto), krypto — względem wszystkich otwartych pozycji. Limit „Max %” używa tej samej podstawy. Przy pozycji dymek „i” wyjaśnia podstawę, a dodatkowo widać udział „z krypto”.
+- **Testy:** nowy test podstawy udziału (86 razem).
+
 ## [1.13.0] — 2026-12-21 (etap 4c)
 - **Historia transakcji w szczegółach:** rozwijana lista „Transakcje (n)” w szczegółach pozycji otwartej (bieżący cykl) i zamkniętego cyklu — data, typ (kupno/sprzedaż/dywidenda/split), ilość, cena, podatek od dywidendy i notatka z arkusza.
 - **Notatka pozycji:** w szczegółach pozycji otwartej wyświetlana jest ostatnia niepusta notatka (`Note`) z transakcji bieżącego cyklu.

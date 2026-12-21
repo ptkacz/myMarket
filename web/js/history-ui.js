@@ -16,6 +16,12 @@
     elBody = document.getElementById('history-body');
     elDetails = document.getElementById('history-details');
     elDetails.addEventListener('toggle', () => { if (elDetails.open) load(); });
+    // Dymek zamyka się dotknięciem w dowolne miejsce (także w sam dymek) oraz klawiszem Esc
+    document.addEventListener('click', e => {
+      if (!ui.info || e.target.closest('.info-btn')) return;
+      ui.info = null; draw();
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.info) { ui.info = null; draw(); } });
     elBody.addEventListener('click', e => {
       const b = e.target.closest('[data-h]');
       if (!b) return;
@@ -153,6 +159,12 @@
     return `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" role="img">${grid}<line x1="${PL}" x2="${W - PR}" y1="${y(0)}" y2="${y(0)}" stroke="#94a3b8"/>${rects}</svg>`;
   }
 
+  /** Dymek z listą punktów (tekst rozdzielony znakami nowej linii). */
+  function bubble(key) {
+    const items = T(key).split('\n').map(x => `<li>${MM.fmt.esc(x)}</li>`).join('');
+    return `<div class="info-bubble"><ul class="list-disc pl-4 space-y-0.5">${items}</ul></div>`;
+  }
+
   function infoBtn(key) {
     return `<button type="button" data-h="info:${key}" class="info-btn" aria-label="${MM.fmt.esc(T('histInfoLabel'))}" aria-expanded="${ui.info === key}">i</button>`;
   }
@@ -215,7 +227,7 @@
           <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">${f.esc(T('histRealizedTitle', { by: T(ui.bars === 'year' ? 'histYearly' : 'histMonthly') }))}</div>
           ${infoBtn('bars')}
         </div>
-        ${ui.info === 'bars' ? `<div class="info-bubble">${f.esc(T('histRealizedHint'))}</div>` : ''}
+        ${ui.info === 'bars' ? bubble('histRealizedHint') : ''}
         ${barInfo}
         ${barChart(barData, fmtMoney)}
       </div>`;
@@ -230,7 +242,7 @@
         <div class="flex items-center gap-2">${seg('mode', [['pct', '%'], ['val', '$']], ui.mode)}${infoBtn('chart')}</div>
         ${seg('range', RANGES.map(r => [r, r === 'ALL' ? T('histAll') : r]), ui.range)}
       </div>
-      ${ui.info === 'chart' ? `<div class="info-bubble">${f.esc(T(ui.mode === 'pct' ? 'histInfoPct' : 'histInfoVal'))}</div>` : ''}
+      ${ui.info === 'chart' ? bubble(ui.mode === 'pct' ? 'histInfoPct' : 'histInfoVal') : ''}
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs mb-1">${summary}
         <span class="text-slate-400 tabular-nums">${first.date} → ${last.date}</span></div>
       <div class="relative" id="h-wrap">
