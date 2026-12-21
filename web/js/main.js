@@ -11,8 +11,6 @@ import './history.js';
 import './chart.js';
 import './ai-export.js';
 import './history-ui.js';
-import './tax.js';         // [TAX-VIEW]
-import './tax-ui.js';      // [TAX-VIEW]
 import './app.js';
 
 import { registerSW } from 'virtual:pwa-register';

@@ -82,7 +82,6 @@
     watchHitBadge: $('watch-hit-badge'),
     viewPortfolio: $('view-portfolio'),
     viewWatchlist: $('view-watchlist'),
-    navTax: $('nav-tax'), viewTax: $('view-tax'),   // [TAX-VIEW]
     watchHeading: $('watch-heading'),
     watchHitsPill: $('watch-hits-pill'),
     watchChipPrePost: $('watch-chip-prepost'),
@@ -262,18 +261,14 @@
     applyHighlight();
     renderWatchlist();
     if (MM.historyUi) MM.historyUi.update();
-    if (MM.taxUi) MM.taxUi.update();   // [TAX-VIEW]
   }
 
   function renderNav() {
     const isPort = state.view === 'portfolio';
     el.navPortfolio.setAttribute('aria-selected', isPort ? 'true' : 'false');
-    const isWatch = state.view === 'watchlist';
-    el.navWatchlist.setAttribute('aria-selected', isWatch ? 'true' : 'false');
-    el.navTax.setAttribute('aria-selected', state.view === 'tax' ? 'true' : 'false');   // [TAX-VIEW]
+    el.navWatchlist.setAttribute('aria-selected', !isPort ? 'true' : 'false');
     el.viewPortfolio.classList.toggle('hidden', !isPort);
-    el.viewWatchlist.classList.toggle('hidden', !isWatch);
-    el.viewTax.classList.toggle('hidden', state.view !== 'tax');   // [TAX-VIEW]
+    el.viewWatchlist.classList.toggle('hidden', isPort);
 
     const hits = state.computed ? state.computed.watchlistHits : 0;
     if (hits > 0) {
@@ -1240,13 +1235,11 @@
     renderNav();
     applyHighlight();
     if (newView === 'watchlist') renderWatchlist();
-    if (MM.taxUi) MM.taxUi.update();   // [TAX-VIEW]
   }
 
   function bindEvents() {
     el.navPortfolio.addEventListener('click', () => setView('portfolio'));
     el.navWatchlist.addEventListener('click', () => setView('watchlist'));
-    el.navTax.addEventListener('click', () => setView('tax'));   // [TAX-VIEW]
     el.watchChipPrePost.addEventListener('click', () => { state.usePrePost = !state.usePrePost; savePrefs(); recomputeAndRender(); });
     el.watchSort.addEventListener('change', () => { state.watchSort = el.watchSort.value; savePrefs(); renderWatchlist(); });
 
@@ -1426,7 +1419,6 @@
     applyStaticTranslations();
     bindEvents();
     MM.historyUi.init({ getState: () => state });
-    if (MM.taxUi) MM.taxUi.init({ getState: () => state });   // [TAX-VIEW]
 
     // Wyczyść jednorazowy parametr ?r= po ręcznym przeładowaniu aplikacji
     if (location.search && new URLSearchParams(location.search).has('r')) {

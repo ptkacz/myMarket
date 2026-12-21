@@ -1,12 +1,5 @@
 # Changelog — myMarket
 
-## [1.15.0] — 2026-12-21 (etap 4d, część 2: pomocnik PIT-38, tylko frontend)
-- **Nowa zakładka „Podatek (PIT-38)”** (obok Portfolio i Watchlist): wybór roku, osobne sekcje **Akcje/ETF** i **Krypto** (sprzedaże rozliczone metodą **FIFO** osobno dla każdego waloru, na całej historii, z uwzględnieniem splitów) oraz **Dywidendy** (brutto, podatek u źródła, szacunek podatku w Polsce — zaliczenie do 15%).
-- Wartości w PLN po kursach NBP z dnia poprzedzającego transakcję (`FX PLN (auto)`): przychód, koszt zdjętych partii (z opłatami), dochód/strata, podstawa zaokrąglona do pełnych zł i podatek 19%. Każdą sprzedaż można rozwinąć i zobaczyć partie zakupu. Eksport **CSV**.
-- Zastrzeżenie w widoku: narzędzie pomocnicze, nie porada podatkowa. Nieobsługiwane: odliczanie strat z poprzednich lat, inni brokerzy, waluty inne niż USD/PLN.
-- **Wycofanie:** pliki `web/js/tax.js`, `web/js/tax-ui.js` + haki oznaczone `[TAX-VIEW]` (index.html, app.js, main.js, i18n).
-- **Testy:** 9 nowych (FIFO, split, lata, strata, krypto, dywidendy, CSV).
-
 ## [1.14.0] — 2026-12-21 (etap 4d, część 1: widok w PLN)
 - **Przełącznik „zł PLN”** (chip w pasku narzędzi, globalny): wszystkie wartości, koszty i wyniki w PLN. Koszt liczony po kursach NBP USD/PLN z dni transakcji (kolumna `FX PLN (auto)`), wartość i notowania po dzisiejszym kursie NBP — zysk w PLN zawiera więc efekt zmiany kursu. Transakcje wpisane od razu w PLN zostają bez zmian. Pod chipami widać użyty kurs i jego datę.
 - Wykres historii zostaje w USD (także w widoku PLN). Brakujący kurs przy transakcji → użyty najbliższy znany, z ostrzeżeniem w „Uwagach z arkusza”.
