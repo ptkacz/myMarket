@@ -416,7 +416,6 @@
       p.shareAll = posTotal > 0 ? (p.value / posTotal) * 100 : null;
       p.hasCryptoInPortfolio = posTotal - stockTotal > 0;
       p.overMax = p.maxPct !== null && p.share !== null && p.share > p.maxPct + 1e-9;
-      if (p.overMax) warnings.push({ level: 'warn', code: 'OVER_MAX', where: p.ticker, params: { ticker: p.ticker, share: p.share.toFixed(1), max: p.maxPct } });
     });
     positions.sort((a, b) => b.value - a.value);
     closed.sort((a, b) => String(b.lastDate || '').localeCompare(String(a.lastDate || '')) || b.pnl - a.pnl);

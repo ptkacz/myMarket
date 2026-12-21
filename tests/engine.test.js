@@ -365,7 +365,7 @@ describe('etap 4c: historia transakcji, notatka, limit udziału', () => {
     expect(by('BBB').overMax).toBe(false);
     expect(by('CCC').maxPct).toBe(null);
     expect(by('CCC').overMax).toBe(false);
-    expect(r.warnings.filter(w => w.code === 'OVER_MAX').map(w => w.params.ticker)).toEqual(['AAA']);
+    expect(r.warnings.some(w => w.code === 'OVER_MAX')).toBe(false);
   });
 });
 
