@@ -6,7 +6,6 @@ import './format.js';
 import './demo.js';
 import './api.js';
 import './engine.js';
-import './pln.js';          // [PLN-VIEW]
 import './history.js';
 import './chart.js';
 import './ai-export.js';
