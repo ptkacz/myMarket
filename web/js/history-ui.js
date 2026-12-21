@@ -184,7 +184,7 @@
     if (!elBody) return;
     const f = MM.fmt;
     const st = ctx.getState();
-    const cur = st.computed ? st.computed.base : 'USD';
+    const cur = (st.payload && st.payload.portfolio && st.payload.portfolio.baseCurrency) || 'USD';   // historia zawsze w walucie bazowej (USD), także gdy widok jest w PLN
     if (ui.loading) { elBody.innerHTML = `<div class="flex items-center justify-center gap-3 h-[230px] text-sm text-slate-400"><span class="spinner" aria-hidden="true"></span>${f.esc(T('histLoading'))}</div>`; return; }
     if (ui.error) { elBody.innerHTML = `<p class="text-sm text-rose-600 py-4">${f.esc(ui.error)}</p>`; return; }
     if (!ui.built || !ui.built.points.length) { elBody.innerHTML = `<p class="text-sm text-slate-400 py-4">${f.esc(T('histEmpty'))}</p>`; return; }

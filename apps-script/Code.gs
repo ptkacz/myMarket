@@ -10,7 +10,7 @@
  */
 
 const API_VERSION = 1;
-const APP_VERSION = '1.13.0';
+const APP_VERSION = '1.14.0';
 
 const SHEETS = {
   START: 'Start',
@@ -299,6 +299,7 @@ function buildPortfolio_(opts) {
     symbols: symbolsMap,
     quotes: quotes,
     earnings: earnings,
+    usdPln: todayUsdPln_(),
     warnings: warnings
   };
 }
@@ -1041,6 +1042,15 @@ function fetchYahooEarnings_(symbols) {
 // ===========================================================================
 // 3c. HISTORICAL FX RATES (NBP Tabela A — USD/PLN, D-1 business day)
 // ===========================================================================
+
+/** Najświeższy kurs NBP USD/PLN (D-1 względem dziś) — do widoku w PLN. Zwraca null, gdy NBP nie odpowiada. */
+function todayUsdPln_() {
+  try {
+    const iso = formatIsoDate_(new Date());
+    const r = fetchNbpUsdPlnForDates_([iso]);
+    return r[iso] > 0 ? { rate: r[iso], date: iso } : null;
+  } catch (e) { return null; }
+}
 
 function parseIsoDate_(s) {
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;

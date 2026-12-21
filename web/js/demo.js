@@ -11,9 +11,11 @@
       marketState: 'CLOSED', source: 'demo', fetchedAt: now
     });
 
+    // przykładowy, deterministyczny kurs USD/PLN zależny od daty (tylko demo)
+    const demoFx = iso => +(3.7 + 0.25 * Math.sin(Date.parse(iso) / 86400000 / 55)).toFixed(4);
     const tx = (source, row, assetClass, tradeDate, type, ticker, quantity, price, note = '', fee = 0) => ({
       source, row, assetClass, tradeDate, settleDate: tradeDate, type, ticker, quantity, price,
-      currency: 'USD', fee, fxPln: null, note
+      currency: 'USD', fee, fxPln: demoFx(tradeDate), note
     });
 
     const addDays = n => {
@@ -56,6 +58,7 @@
         tx('Akcje', 13, 'STOCK', '2026-06-18', 'SELL', 'INTC', 30, 22.50, 'stop loss'),
         tx('Krypto', 2, 'CRYPTO', '2026-01-15', 'BUY', 'BTC', 0.01, 95000)
       ],
+      usdPln: { rate: 3.68, date: addDays(0) },
       cash: [{ currency: 'USD', amount: 1180, label: 'Wolne środki u brokera' }],
       categories: [
         { name: 'Półprzewodniki i sprzęt AI', color: '#10B981' },

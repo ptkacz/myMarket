@@ -1,5 +1,12 @@
 # Changelog — myMarket
 
+## [1.14.0] — 2026-12-21 (etap 4d, część 1: widok w PLN)
+- **Przełącznik „zł PLN”** (chip w pasku narzędzi, globalny): wszystkie wartości, koszty i wyniki w PLN. Koszt liczony po kursach NBP USD/PLN z dni transakcji (kolumna `FX PLN (auto)`), wartość i notowania po dzisiejszym kursie NBP — zysk w PLN zawiera więc efekt zmiany kursu. Transakcje wpisane od razu w PLN zostają bez zmian. Pod chipami widać użyty kurs i jego datę.
+- Wykres historii zostaje w USD (także w widoku PLN). Brakujący kurs przy transakcji → użyty najbliższy znany, z ostrzeżeniem w „Uwagach z arkusza”.
+- **Wycofanie:** moduł `web/js/pln.js` + haki oznaczone `[PLN-VIEW]` (index.html, app.js, main.js, i18n). Backend: `usdPln` w odpowiedzi (opcjonalne — bez niego użyty zostanie ostatni kurs z transakcji).
+- **Backend:** nowe pole `usdPln` (najświeższy kurs NBP). Zalecana aktualizacja `Code.gs`.
+- **Testy:** 7 nowych.
+
 ## [1.13.2] — 2026-12-21 (tylko frontend)
 - **Przekroczenie limitu „Max %”** nie pojawia się już w żółtym polu „Uwagi z arkusza” (informacja zostaje przy pozycji na liście i w szczegółach).
 

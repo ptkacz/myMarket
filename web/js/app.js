@@ -23,6 +23,7 @@
     includeCash: false,
     includeCrypto: true,
     usePrePost: false,
+    inPln: false,          // [PLN-VIEW] widok w PLN
     chartStyle: 'donut',   // 'donut' | 'pie'
     sort: 'value',
     watchSort: 'status'    // 'status' | 'distance' | 'dailyPct' | 'name'
@@ -44,6 +45,7 @@
         includeCash: state.includeCash,
         includeCrypto: state.includeCrypto,
         usePrePost: state.usePrePost,
+        inPln: state.inPln,
         chartStyle: state.chartStyle,
         sort: state.sort,
         watchSort: state.watchSort
@@ -123,6 +125,7 @@
     dlgSettings: $('dlg-settings'),
     inApi: $('in-api'),
     inToken: $('in-token'),
+    chipPln: $('chip-pln'), plnNote: $('pln-note'),   // [PLN-VIEW]
     btnStyleDonut: $('btn-style-donut'),
     btnStylePie: $('btn-style-pie'),
     btnLangEn: $('btn-lang-en'),
@@ -229,7 +232,16 @@
   // =========================================================================
   function recomputeAndRender() {
     if (!state.payload) return;
-    state.computed = MM.engine.compute(state.payload, { usePrePost: state.usePrePost });
+    // [PLN-VIEW] w widoku PLN silnik dostaje dane przeliczone na PLN (patrz pln.js)
+    const plnOk = !!(MM.pln && MM.pln.available(state.payload));
+    state.plnAvailable = plnOk;
+    state.plnInfo = null;
+    let src = state.payload;
+    if (plnOk && state.inPln) {
+      const c = MM.pln.convert(state.payload);
+      if (c.ok) { src = c.payload; state.plnInfo = c; }
+    }
+    state.computed = MM.engine.compute(src, { usePrePost: state.usePrePost });
     state.viewData = MM.engine.view(state.computed, state);
 
     const sel = state.viewData.selectableItems;
@@ -360,6 +372,7 @@
 
   function renderControls() {
     const r = state.computed;
+    const f = F();
     const isClosed = state.scope === 'closed';
 
     el.tabStocks.setAttribute('aria-selected', state.mode === 'stocks' ? 'true' : 'false');
@@ -374,6 +387,15 @@
 
     el.chipCrypto.classList.toggle('hidden', !r.hasCrypto);
     el.chipCrypto.setAttribute('aria-pressed', state.includeCrypto ? 'true' : 'false');
+
+    // [PLN-VIEW]
+    el.chipPln.classList.toggle('hidden', !state.plnAvailable);
+    el.chipPln.setAttribute('aria-pressed', state.inPln && state.plnInfo ? 'true' : 'false');
+    el.chipPln.title = T('plnChipTip');
+    if (state.plnInfo) {
+      el.plnNote.textContent = T('plnNote', { rate: f.num(state.plnInfo.rate, 4), date: state.plnInfo.rateDate ? f.shortDate(state.plnInfo.rateDate) : '—' });
+      el.plnNote.classList.remove('hidden');
+    } else el.plnNote.classList.add('hidden');
 
     el.chipPrePost.classList.toggle('hidden', isClosed || !r.anyExtended);
     el.chipPrePost.setAttribute('aria-pressed', state.usePrePost ? 'true' : 'false');
@@ -1230,6 +1252,7 @@
 
     el.chipCash.addEventListener('click', () => { state.includeCash = !state.includeCash; savePrefs(); recomputeAndRender(); });
     el.chipCrypto.addEventListener('click', () => { state.includeCrypto = !state.includeCrypto; savePrefs(); recomputeAndRender(); });
+    el.chipPln.addEventListener('click', () => { state.inPln = !state.inPln; savePrefs(); recomputeAndRender(); });   // [PLN-VIEW]
     el.chipPrePost.addEventListener('click', () => { state.usePrePost = !state.usePrePost; savePrefs(); recomputeAndRender(); });
     el.sortSelect.addEventListener('change', () => { state.sort = el.sortSelect.value; savePrefs(); recomputeAndRender(); });
 
