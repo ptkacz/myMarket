@@ -337,3 +337,34 @@ describe('etap 4a: dywidendy i splity', () => {
     expect(r.warnings.some(w => w.code === 'SPLIT_NO_POSITION')).toBe(true);
   });
 });
+
+describe('etap 4c: historia transakcji, notatka, limit udziału', () => {
+  const MM = loadMM('en');
+  const base = { portfolio: { baseCurrency: 'USD' }, categories: [], watchlist: [], earnings: {}, cash: [] };
+
+  it('pozycja ma listę transakcji bieżącego cyklu, zamknięty cykl — własną; notatka to ostatnia niepusta', () => {
+    const r = MM.engine.compute({ ...base, instruments: [],
+      transactions: [tx('2025-01-02', 'BUY', 'AAA', 10, 100, { note: 'pierwszy zakup' }), tx('2025-02-01', 'SELL', 'AAA', 10, 110),
+                     tx('2025-03-01', 'BUY', 'AAA', 5, 105, { note: 'drugi cykl' }), tx('2025-04-01', 'BUY', 'AAA', 5, 106),
+                     tx('2025-05-01', 'DIVIDEND', 'AAA', 10, 0.5)],
+      quotes: { AAA: quote(110, 110) } });
+    expect(r.closed[0].txs.map(t => t.type)).toEqual(['BUY', 'SELL']);
+    const p = r.positions[0];
+    expect(p.txs.map(t => t.type)).toEqual(['BUY', 'BUY', 'DIVIDEND']);
+    expect(p.note).toBe('drugi cykl');
+  });
+
+  it('limit Max %: udział liczony od wartości otwartych pozycji; przekroczenie daje flagę i ostrzeżenie', () => {
+    const r = MM.engine.compute({ ...base,
+      instruments: [{ ticker: 'AAA', name: 'A', assetClass: 'STOCK', maxPct: 25 }, { ticker: 'BBB', name: 'B', assetClass: 'STOCK', maxPct: 80 }, { ticker: 'CCC', name: 'C', assetClass: 'STOCK' }],
+      transactions: [tx('2025-01-02', 'BUY', 'AAA', 30, 10), tx('2025-01-02', 'BUY', 'BBB', 60, 10), tx('2025-01-02', 'BUY', 'CCC', 10, 10)],
+      quotes: { AAA: quote(10, 10), BBB: quote(10, 10), CCC: quote(10, 10) } });
+    const by = t => r.positions.find(p => p.ticker === t);
+    expect(by('AAA').share).toBeCloseTo(30);
+    expect(by('AAA').overMax).toBe(true);
+    expect(by('BBB').overMax).toBe(false);
+    expect(by('CCC').maxPct).toBe(null);
+    expect(by('CCC').overMax).toBe(false);
+    expect(r.warnings.filter(w => w.code === 'OVER_MAX').map(w => w.params.ticker)).toEqual(['AAA']);
+  });
+});

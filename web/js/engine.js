@@ -109,7 +109,7 @@
       totalSoldQty: 0, totalSoldProceeds: 0,
       buys: 0, sells: 0,
       firstDate: null, lastDate: null,
-      peakCost: 0, flows: [], dividends: 0, dividendsGross: 0, dividendsTax: 0
+      peakCost: 0, flows: [], dividends: 0, dividendsGross: 0, dividendsTax: 0, txs: []
     });
 
     const map = new Map();
@@ -159,6 +159,7 @@
           warnings.push({ level: 'warn', code: 'SPLIT_NO_POSITION', where: `${t.source} — row ${t.row}`, params: { ticker: t.ticker } });
           return;
         }
+        c.txs.push(t);
         c.qty *= ratio;
         c.totalBoughtQty *= ratio;
         c.totalSoldQty *= ratio;
@@ -174,6 +175,7 @@
         }
         const gross = t.quantity * priceBase;
         const net = gross - feeBase;
+        target.txs.push(t);
         target.dividends += net;
         target.dividendsGross += gross;
         target.dividendsTax += feeBase;
@@ -196,6 +198,7 @@
         c.totalBoughtQty += netQty;
         c.totalBoughtCost += buyCost;
         c.buys++;
+        c.txs.push(t);
         if (c.cost > c.peakCost) c.peakCost = c.cost;
         if (t.tradeDate) c.flows.push({ date: t.tradeDate, amount: -(t.quantity * priceBase + feeBase) });
         if (isToday) { p.dayBuyCost += t.quantity * priceBase; p.dayTrades++; }
@@ -223,6 +226,7 @@
         c.cost -= avg * outQty;
         c.qty -= outQty;
         c.sells++;
+        c.txs.push(t);
         if (t.tradeDate) c.flows.push({ date: t.tradeDate, amount: proceeds });
         realizedTotal += r;
         if (isToday) { p.daySellProceeds += soldQty * priceBase; p.dayTrades++; }
@@ -289,6 +293,7 @@
           pnl: c.realized + c.dividends,
           realized: c.realized,
           dividends: c.dividends, dividendsTax: c.dividendsTax,
+          txs: c.txs,
           pnlPct: c.peakCost > 0 ? ((c.realized + c.dividends) / c.peakCost) * 100 : null,
           peakCost: c.peakCost,
           xirr: xirr(c.flows),
@@ -380,6 +385,9 @@
         unrealizedPnl, unrealizedPct,
         realized: c.realized,
         dividends: c.dividends, dividendsTax: c.dividendsTax,
+        txs: c.txs,
+        note: (c.txs.slice().reverse().find(x => x.note && String(x.note).trim()) || {}).note || null,
+        maxPct: meta && MM.fmt.isNum(meta.maxPct) ? meta.maxPct : null,
         hasPartialSales,
         totalSoldQty: c.totalSoldQty,
         totalSoldProceeds: c.totalSoldProceeds,
@@ -397,6 +405,13 @@
       });
     });
 
+    // Udział pozycji w portfelu (otwarte pozycje, bez gotówki) i przekroczenie limitu „Max %”
+    const posTotal = positions.reduce((s, p) => s + p.value, 0);
+    positions.forEach(p => {
+      p.share = posTotal > 0 ? (p.value / posTotal) * 100 : null;
+      p.overMax = p.maxPct !== null && p.share !== null && p.share > p.maxPct + 1e-9;
+      if (p.overMax) warnings.push({ level: 'warn', code: 'OVER_MAX', where: p.ticker, params: { ticker: p.ticker, share: p.share.toFixed(1), max: p.maxPct } });
+    });
     positions.sort((a, b) => b.value - a.value);
     closed.sort((a, b) => String(b.lastDate || '').localeCompare(String(a.lastDate || '')) || b.pnl - a.pnl);
 

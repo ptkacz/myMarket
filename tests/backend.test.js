@@ -335,3 +335,21 @@ describe('getHistory_ (dzienne ceny do wykresu)', () => {
     expect(g.fn.getHistory_(['SPY'], 'wczoraj', false).error).toBe('BAD_REQUEST');
   });
 });
+
+describe('limit udziału (Max %) w Instruments', () => {
+  it('maxPct_: liczba, tekst z %, ułamek z formatu procentowego, nieprawidłowe → null', () => {
+    const { fn } = loadGas();
+    expect(fn.maxPct_(25)).toBe(25);
+    expect(fn.maxPct_('25%')).toBe(25);
+    expect(fn.maxPct_(0.25)).toBe(25);
+    expect(fn.maxPct_('12,5')).toBe(12.5);
+    expect(fn.maxPct_('')).toBe(null);
+    expect(fn.maxPct_(0)).toBe(null);
+    expect(fn.maxPct_(250)).toBe(null);
+  });
+  it('readInstruments_ czyta kolumnę „Max %”', () => {
+    const g = loadGas({ sheets: [new FakeSheet('Instruments', [['Ticker', 'Name', 'Category', 'Asset Class', 'Quote Symbol', 'Currency', 'Color', 'Max %'], ['NVDA', 'NVIDIA', 'Chips', 'Stock', '', 'USD', '', 25], ['AAA', 'A', '', 'Stock', '', '', '', '']])] });
+    const r = g.fn.readInstruments_(g.ss, []);
+    expect(r.map(i => i.maxPct)).toEqual([25, null]);
+  });
+});

@@ -5,7 +5,7 @@
   // Wersja pochodzi z package.json (Vite podstawia ją przy budowaniu).
   const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
   // Najstarsza wersja Code.gs, z którą aplikacja działa w pełni (starsza → komunikat „zaktualizuj skrypt”).
-  const RECOMMENDED_BACKEND = '1.12.0';
+  const RECOMMENDED_BACKEND = '1.13.0';
   const KEY_PREFS = 'mm.prefs';
   const AUTO_REFRESH_MS = 60_000;
 
@@ -494,6 +494,10 @@
       ? `<span class="text-[10px] font-semibold uppercase px-1 py-0 leading-[16px] rounded bg-amber-50 text-amber-700 shrink-0">${item.position.extended.type}</span>`
       : '';
 
+    const maxTag = item.kind === 'position' && item.position.overMax
+      ? `<span class="text-[10px] font-bold px-1 py-0 leading-[16px] rounded bg-amber-100 text-amber-800 border border-amber-200/80 shrink-0" title="${f.esc(T('lblMaxPct'))} ${f.pct(item.position.maxPct, 0)}">⚠ &gt;${f.pct(item.position.maxPct, 0)}</span>`
+      : '';
+
     const dailyLine = item.dailyPct !== null
       ? `<span class="text-[11px] tabular-nums ${f.gainClass(item.dailyPct)}">${f.esc(item.position && item.position.change24h ? T('hrChange24h') : T('todayShort'))} ${f.signedPct(item.dailyPct)}</span>`
       : '';
@@ -504,7 +508,7 @@
           <div class="flex items-center gap-2 min-w-0">
             <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${f.esc(item.color)}"></span>
             <span class="font-bold text-[13.5px] text-slate-900 truncate">${f.esc(item.label)}</span>
-            ${qtyBadge}${extTag}
+            ${qtyBadge}${extTag}${maxTag}
           </div>
           <div class="flex items-baseline gap-1.5 shrink-0 tabular-nums">
             <span class="font-bold text-[13.5px] text-slate-900">${f.money(item.value, cur)}</span>
@@ -757,7 +761,8 @@
           ${c.dividends ? `<span class="tabular-nums">${f.esc(T('lblDividends'))}: <strong class="${f.gainClass(c.dividends)}">${f.signedMoney(c.dividends, cur)}</strong></span>` : ''}
           <span class="tabular-nums">${f.esc(T('lblPeakCost'))}: <strong class="font-medium text-slate-700">${f.money(c.peakCost, cur)}</strong></span>
           <span class="tabular-nums">${f.esc(T('lblXirr'))}: ${c.xirr !== null && c.xirr !== undefined ? `<strong class="${f.gainClass(c.xirr)}">${f.signedPct(c.xirr, 1)}</strong>` : '<strong class="font-medium text-slate-400">—</strong>'}</span>
-        </div>`;
+        </div>
+        ${txHistoryHtml(c.txs, cur)}`;
     }
     if (item.kind === 'closed-category') {
       return `
@@ -813,13 +818,31 @@
           <span class="truncate sm:text-right tabular-nums">${f.esc(T('lblEarnings'))}: ${earnVal}</span>
         </div>
         <div class="flex items-center justify-between">${extHtml}</div>
+        ${p.share !== null && p.share !== undefined ? `<div class="truncate tabular-nums">${f.esc(T('lblShare'))}: <strong class="${p.overMax ? 'text-amber-700' : 'font-medium text-slate-700'}">${f.pct(p.share, 1)}</strong>${p.maxPct !== null ? ` <span class="${p.overMax ? 'text-amber-700 font-semibold' : 'text-slate-400'}">(${f.esc(T('lblMaxPct'))} ${f.pct(p.maxPct, 0)}${p.overMax ? ' ⚠' : ''})</span>` : ''}</div>` : ''}
+        ${p.note ? `<div class="text-slate-500">${f.esc(T('lblNote'))}: <span class="text-slate-700">${f.esc(p.note)}</span></div>` : ''}
         ${p.dividends ? `<div class="truncate tabular-nums">${f.esc(T('lblDividends'))}: <strong class="${f.gainClass(p.dividends)}">${f.signedMoney(p.dividends, cur)}</strong>${p.dividendsTax > 0 ? ` <span class="text-slate-400">(${f.esc(T('lblDivTax'))} ${f.money(p.dividendsTax, cur)})</span>` : ''}</div>` : ''}
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 tabular-nums">
           <span class="truncate">${f.esc(T('lblPeakCost'))}: <strong class="font-medium text-slate-700">${f.money(p.peakCost, cur)}</strong></span>
           <span class="truncate sm:text-right">${f.esc(T('lblXirr'))}: ${p.xirr !== null && p.xirr !== undefined ? `<strong class="${f.gainClass(p.xirr)}">${f.signedPct(p.xirr, 1)}</strong>` : '<strong class="font-medium text-slate-400">—</strong>'}</span>
         </div>
         ${p.priorCycles && p.priorCycles.count > 0 ? `<div class="truncate">${f.esc(T('lblPriorCycles', { n: p.priorCycles.count }))}: <strong class="${f.gainClass(p.priorCycles.pnl)}">${f.signedMoney(p.priorCycles.pnl, cur)}</strong> <span class="text-slate-400">${f.esc(T('lblPriorCyclesHint'))}</span></div>` : ''}
-      </div>`;
+      </div>
+      ${txHistoryHtml(p.txs, cur)}`;
+  }
+
+  /** Lista transakcji (rozwijana): od najnowszej; dywidendy z podatkiem, splity jako współczynnik. */
+  function txHistoryHtml(txs, cur) {
+    if (!txs || !txs.length) return '';
+    const f = F();
+    const rows = txs.slice().sort((a, b) => String(b.tradeDate || '').localeCompare(String(a.tradeDate || '')) || (b.row - a.row)).map(t => {
+      const c = t.currency || cur;
+      let what;
+      if (t.type === 'SPLIT') what = `${f.esc(T('txSplit'))} ×${f.qty(t.quantity)}`;
+      else if (t.type === 'DIVIDEND') what = `${f.esc(T('txDividend'))} ${f.qty(t.quantity)} × ${f.price(t.price, c)}${t.fee > 0 ? ` <span class="text-slate-400">(${f.esc(T('lblDivTax'))} ${f.money(t.fee, c)})</span>` : ''}`;
+      else what = `<span class="${t.type === 'BUY' ? 'text-emerald-700' : 'text-rose-700'} font-semibold">${f.esc(T(t.type === 'BUY' ? 'txBuy' : 'txSell'))}</span> ${f.qty(t.quantity)} @ ${f.price(t.price, c)}`;
+      return `<li class="py-1"><div class="flex justify-between gap-2"><span class="text-slate-400 tabular-nums shrink-0">${f.esc(t.tradeDate || '—')}</span><span class="tabular-nums text-right">${what}</span></div>${t.note ? `<div class="text-[10.5px] text-slate-400 text-right">${f.esc(t.note)}</div>` : ''}</li>`;
+    }).join('');
+    return `<details class="mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500"><summary class="cursor-pointer select-none font-semibold text-slate-600">${f.esc(T('lblTxHistory', { n: txs.length }))}</summary><ul class="mt-1 divide-y divide-slate-100">${rows}</ul></details>`;
   }
 
   function renderDetailBanner(item, cur) {

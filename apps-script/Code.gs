@@ -10,7 +10,7 @@
  */
 
 const API_VERSION = 1;
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.13.0';
 
 const SHEETS = {
   START: 'Start',
@@ -62,11 +62,12 @@ const INSTR_FIELDS = {
   assetclass: 'assetClass', klasaaktywa: 'assetClass',
   quotesymbol: 'symbol', symbolnotowan: 'symbol',
   currency: 'currency', waluta: 'currency',
-  color: 'color', kolor: 'color'
+  color: 'color', kolor: 'color',
+  max: 'maxPct', maxpct: 'maxPct', limit: 'maxPct', limitpct: 'maxPct', maxposition: 'maxPct', maxudzial: 'maxPct'
 };
 const INSTR_CANONICAL = {
   ticker: 'Ticker', name: 'Name', category: 'Category', assetClass: 'Asset Class',
-  symbol: 'Quote Symbol', currency: 'Currency', color: 'Color'
+  symbol: 'Quote Symbol', currency: 'Currency', color: 'Color', maxPct: 'Max %'
 };
 
 const CAT_HEADERS = ['Category', 'Color'];
@@ -477,10 +478,19 @@ function readInstruments_(ss, warnings) {
       symbol: String(r.symbol || '').trim().toUpperCase() || null,
       currency: String(r.currency || '').trim().toUpperCase() || null,
       color: normColor_(r.color),
+      maxPct: maxPct_(r.maxPct),
       active: true
     });
   });
   return out;
+}
+
+/** Limit udziału pozycji w portfelu (% — „25” albo „25%”; komórka z formatem procentowym daje 0,25 → 25). */
+function maxPct_(v) {
+  const n = num_(v);
+  if (n === null || n <= 0) return null;
+  const pct = n <= 1 ? n * 100 : n;
+  return pct > 100 ? null : round_(pct, 2);
 }
 
 function readCategories_(ss) {
@@ -1306,6 +1316,7 @@ function setupSpreadsheet() {
   [stocks, crypto].forEach(formatTxSheet_);
   formatWatchlistSheet_(watch);
   formatCategoriesSheet_(cats);
+  ensureInstrumentsMaxColumn_(instr, changes);
   formatInstrumentsSheet_(instr);
   writeColorLegend_(instr, INSTR_HEADERS.length + 2, changes);
   writeColorLegend_(cats, CAT_HEADERS.length + 2, changes);
@@ -1594,6 +1605,21 @@ function formatCategoriesSheet_(sh) {
   setColWidths_(sh, CAT_FIELDS, { name: 240, color: 110 });
 }
 
+/** Kolumna „Max %” (limit udziału w portfelu): trafia do pierwszej pustej komórki nagłówka przed legendą kolorów (kolumna H). */
+function ensureInstrumentsMaxColumn_(sh, changes) {
+  if (findHeaderCol_(sh, INSTR_FIELDS, 'maxPct') !== -1) return;
+  const legendCol = INSTR_HEADERS.length + 2;
+  const lastCol = Math.max(sh.getLastColumn(), 1);
+  const row1 = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  let col = -1;
+  for (let c = INSTR_HEADERS.length + 1; c < legendCol; c++) {
+    if (String(row1[c - 1] || '').trim() === '') { col = c; break; }
+  }
+  if (col === -1) col = lastCol + 1;
+  sh.getRange(1, col).setValue('Max %').setFontWeight('bold').setBackground('#F1F5F9').setFontColor('#0F172A');
+  if (changes) changes.push(sh.getName() + ' — added column: Max %');
+}
+
 function formatInstrumentsSheet_(sh) {
   const ss = sh.getParent();
   const cats = ss.getSheetByName(SHEETS.CATEGORIES);
@@ -1604,7 +1630,14 @@ function formatInstrumentsSheet_(sh) {
   if (cls) cls.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Stock', 'ETF', 'Crypto'], true).build());
   const cur = dataColRange_(sh, INSTR_FIELDS, 'currency');
   if (cur) cur.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['USD', 'PLN', 'EUR'], true).build());
-  setColWidths_(sh, INSTR_FIELDS, { ticker: 90, name: 220, category: 220, assetClass: 105, symbol: 125, currency: 80, color: 100 });
+  setColWidths_(sh, INSTR_FIELDS, { ticker: 90, name: 220, category: 220, assetClass: 105, symbol: 125, currency: 80, color: 100, maxPct: 80 });
+  const mx = dataColRange_(sh, INSTR_FIELDS, 'maxPct');
+  if (mx) mx.setNumberFormat('0.##"%"');
+  const mxCol = findHeaderCol_(sh, INSTR_FIELDS, 'maxPct');
+  if (mxCol !== -1) {
+    sh.getRange(1, mxCol).setNote('Optional limit: the maximum share of the portfolio this position should have, in percent (e.g. 25). ' +
+      'When the position exceeds it, the app shows a warning. Share = position value / value of all open positions (cash excluded).');
+  }
 
   // Refresh ticker dropdowns in Stocks, Crypto, and Watchlist
   const list = tickerListRange_(ss);

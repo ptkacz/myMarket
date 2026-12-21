@@ -29,7 +29,7 @@
       portfolio: { name: (MM.i18n && MM.i18n.t('demoPortfolioName')) || 'Demo portfolio', baseCurrency: 'USD' },
       instruments: [
         { ticker: 'META', name: 'Meta Platforms, Inc.', category: 'Platformy / Reklama AI', assetClass: 'STOCK', symbol: null, currency: 'USD', color: '#2563EB', active: true },
-        { ticker: 'NVDA', name: 'NVIDIA Corporation', category: 'Półprzewodniki i sprzęt AI', assetClass: 'STOCK', symbol: null, currency: 'USD', color: '#10B981', active: true },
+        { ticker: 'NVDA', name: 'NVIDIA Corporation', category: 'Półprzewodniki i sprzęt AI', assetClass: 'STOCK', symbol: null, currency: 'USD', color: '#10B981', maxPct: 15, active: true },
         { ticker: 'AVGO', name: 'Broadcom Inc.', category: 'Półprzewodniki i sprzęt AI', assetClass: 'STOCK', symbol: null, currency: 'USD', color: '#E11D48', active: true },
         { ticker: 'ORCL', name: 'Oracle Corporation', category: 'Chmura / Infrastruktura AI', assetClass: 'STOCK', symbol: null, currency: 'USD', color: '#F97316', active: true },
         { ticker: 'MKSI', name: 'MKS Inc.', category: 'Półprzewodniki i sprzęt AI', assetClass: 'STOCK', symbol: null, currency: 'USD', color: '#7C3AED', active: true },

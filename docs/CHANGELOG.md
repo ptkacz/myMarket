@@ -1,5 +1,12 @@
 # Changelog — myMarket
 
+## [1.13.0] — 2026-12-21 (etap 4c)
+- **Historia transakcji w szczegółach:** rozwijana lista „Transakcje (n)” w szczegółach pozycji otwartej (bieżący cykl) i zamkniętego cyklu — data, typ (kupno/sprzedaż/dywidenda/split), ilość, cena, podatek od dywidendy i notatka z arkusza.
+- **Notatka pozycji:** w szczegółach pozycji otwartej wyświetlana jest ostatnia niepusta notatka (`Note`) z transakcji bieżącego cyklu.
+- **Limit udziału „Max %”:** nowa opcjonalna kolumna w `Instruments` (np. `25`, dla NVDA). Udział pozycji = jej wartość / wartość wszystkich otwartych pozycji (bez gotówki). Po przekroczeniu limitu: znaczek `⚠ >25%` na liście, wiersz „Udział w portfelu” w szczegółach i ostrzeżenie w „Uwagach z arkusza”. `1. Setup sheet` dodaje kolumnę (w H, obok legendy kolorów) wraz z notatką przy nagłówku. Wartości „25”, „25%” i komórka z formatem procentowym są rozpoznawane.
+- **Backend:** odczyt kolumny `Max %` (nagłówek: `Max %`, aliasy: Limit, Max Position). Wymaga aktualizacji `Code.gs`.
+- **Testy:** 4 nowe.
+
 ## [1.12.3] — 2026-12-21 (poprawki karty historii, tylko frontend)
 - **Przycisk rozwijania** karty to teraz okrągły przycisk z wyraźnym chevronem (obraca się po rozwinięciu).
 - **Objaśnienia w dymkach „i”:** opis wykresu (TWR/S&P 500 w trybie %, linia ciągła/przerywana w trybie $) i opis słupków; skrócony podpis karty. Poprawione angielskie teksty.
