@@ -1,5 +1,11 @@
 # Changelog — myMarket
 
+## [1.12.3] — 2026-12-21 (poprawki karty historii, tylko frontend)
+- **Przycisk rozwijania** karty to teraz okrągły przycisk z wyraźnym chevronem (obraca się po rozwinięciu).
+- **Objaśnienia w dymkach „i”:** opis wykresu (TWR/S&P 500 w trybie %, linia ciągła/przerywana w trybie $) i opis słupków; skrócony podpis karty. Poprawione angielskie teksty.
+- **Tryb $:** legenda z próbkami linii (ciągła = wartość, przerywana = koszt nabycia); oś nie schodzi poniżej zera dla wartości nieujemnych.
+- **Wykres liniowy:** przeciąganie palcem po wykresie nie przewija już strony, więc linia podglądu nie znika przy ruchu w dół (stronę przewijasz dotykając poza wykresem).
+
 ## [1.12.2] — 2026-12-20
 - **Słupki realized result są klikalne:** dotknięcie (lub kliknięcie) słupka pokazuje nad wykresem jego okres i wartość (np. `2025-08: +$400.00`), a pozostałe słupki przygasają; ponowne dotknięcie odznacza. Cały pionowy pas słupka jest obszarem dotyku (łatwo trafić także w niskie słupki).
 

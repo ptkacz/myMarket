@@ -8,7 +8,7 @@
   const cache = new Map();           // klucz → { ts, series }
   const CACHE_MS = 30 * 60 * 1000;
   let ctx = null;                    // { getState: () => state, F: () => format }
-  let ui = { barSel: null, range: '1Y', mode: 'pct', bars: 'off', loading: false, error: null, key: null, series: null, built: null };
+  let ui = { info: null, barSel: null, range: '1Y', mode: 'pct', bars: 'off', loading: false, error: null, key: null, series: null, built: null };
   let elBody, elDetails;
 
   function init(c) {
@@ -24,6 +24,7 @@
       if (k === 'mode') ui.mode = v;
       if (k === 'bars') { ui.bars = ui.bars === v ? 'off' : v; ui.barSel = null; }
       if (k === 'bar') ui.barSel = ui.barSel === v ? null : v;
+      if (k === 'info') ui.info = ui.info === v ? null : v;
       draw();
     });
   }
@@ -94,7 +95,8 @@
     let min = Math.min(...vals), max = Math.max(...vals);
     if (min === max) { min -= 1; max += 1; }
     const pad = (max - min) * 0.08;
-    return [min - pad, max + pad];
+    // wartości nieujemne (np. wartość portfela) nie dostają ujemnej osi
+    return [min >= 0 ? Math.max(0, min - pad) : min - pad, max + pad];
   }
 
   function niceTicks(min, max, n) {
@@ -127,7 +129,7 @@
       });
       return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.w || 2}" ${s.dash ? 'stroke-dasharray="5 4"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
     }).join('');
-    return `<svg id="h-svg" viewBox="0 0 ${W} ${H}" class="w-full h-auto touch-pan-y select-none" role="img" aria-label="${MM.fmt.esc(T('histTitle'))}">
+    return `<svg id="h-svg" viewBox="0 0 ${W} ${H}" class="w-full h-auto touch-none select-none" role="img" aria-label="${MM.fmt.esc(T('histTitle'))}">
       ${grid}${zero}${xl}${paths}<g id="h-cross" class="hidden"><line y1="${PT}" y2="${H - PB}" stroke="#64748b" stroke-width="1"/></g></svg>`;
   }
 
@@ -149,6 +151,10 @@
       return `<rect x="${x0.toFixed(1)}" y="${y1.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(1, y2 - y1).toFixed(1)}" rx="2" fill="${b.amount >= 0 ? '#10b981' : '#f43f5e'}" ${ui.barSel && !sel ? 'opacity="0.35"' : ''}/>${lbl}${hit}`;
     }).join('');
     return `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" role="img">${grid}<line x1="${PL}" x2="${W - PR}" y1="${y(0)}" y2="${y(0)}" stroke="#94a3b8"/>${rects}</svg>`;
+  }
+
+  function infoBtn(key) {
+    return `<button type="button" data-h="info:${key}" class="info-btn" aria-label="${MM.fmt.esc(T('histInfoLabel'))}" aria-expanded="${ui.info === key}">i</button>`;
   }
 
   function seg(group, items, current) {
@@ -184,8 +190,8 @@
         { get: p => p.value, color: '#0f172a', w: 2.2 },
         { get: p => p.cost, color: '#94a3b8', w: 1.6, dash: true }
       ], fmtMoney);
-      summary = `<span><span class="text-slate-400">${f.esc(T('histValue'))}</span> <strong class="tabular-nums">${f.money(last.value, cur)}</strong></span>
-                 <span><span class="text-slate-400">${f.esc(T('histCost'))}</span> <strong class="tabular-nums text-slate-500">${f.money(last.cost, cur)}</strong></span>`;
+      summary = `<span><span class="inline-block w-3 h-0.5 bg-slate-900 align-middle mr-1"></span><span class="text-slate-500">${f.esc(T('histValue'))}</span> <strong class="tabular-nums">${f.money(last.value, cur)}</strong></span>
+                 <span><span class="inline-block w-3 align-middle mr-1 border-t-2 border-dashed border-slate-400"></span><span class="text-slate-500">${f.esc(T('histCost'))}</span> <strong class="tabular-nums text-slate-500">${f.money(last.cost, cur)}</strong></span>`;
     } else {
       const hasSpy = shown.some(p => p.spyPct !== null);
       chart = lineChart(shown, [
@@ -205,8 +211,11 @@
       : `<span class="text-slate-400">${f.esc(T('histBarTap'))}</span>`}</div>`;
     const barsHtml = ui.bars === 'off' ? '' : `
       <div class="mt-4 pt-3 border-t border-slate-100">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">${f.esc(T('histRealizedTitle', { by: T(ui.bars === 'year' ? 'histYearly' : 'histMonthly') }))}</div>
-        <p class="text-[11px] text-slate-400 mb-1">${f.esc(T('histRealizedHint'))}</p>
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">${f.esc(T('histRealizedTitle', { by: T(ui.bars === 'year' ? 'histYearly' : 'histMonthly') }))}</div>
+          ${infoBtn('bars')}
+        </div>
+        ${ui.info === 'bars' ? `<div class="info-bubble">${f.esc(T('histRealizedHint'))}</div>` : ''}
         ${barInfo}
         ${barChart(barData, fmtMoney)}
       </div>`;
@@ -218,16 +227,16 @@
 
     elBody.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-        ${seg('mode', [['pct', '%'], ['val', '$']], ui.mode)}
+        <div class="flex items-center gap-2">${seg('mode', [['pct', '%'], ['val', '$']], ui.mode)}${infoBtn('chart')}</div>
         ${seg('range', RANGES.map(r => [r, r === 'ALL' ? T('histAll') : r]), ui.range)}
       </div>
+      ${ui.info === 'chart' ? `<div class="info-bubble">${f.esc(T(ui.mode === 'pct' ? 'histInfoPct' : 'histInfoVal'))}</div>` : ''}
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs mb-1">${summary}
         <span class="text-slate-400 tabular-nums">${first.date} → ${last.date}</span></div>
       <div class="relative" id="h-wrap">
         ${chart}
         <div id="h-tip" class="hidden absolute top-0 pointer-events-none bg-slate-900/95 text-white rounded-xl px-2.5 py-1.5 text-[11px] tabular-nums shadow-lg"></div>
       </div>
-      ${ui.mode === 'pct' ? `<p class="text-[11px] text-slate-400 mt-1">${f.esc(T('histTwrHint'))}</p>` : ''}
       <div class="mt-3 flex flex-wrap gap-2">
         <button type="button" data-h="bars:month" class="chip" aria-pressed="${ui.bars === 'month'}"><span class="chip-ico" aria-hidden="true">▮</span>${f.esc(T('histMonthly'))}</button>
         <button type="button" data-h="bars:year" class="chip" aria-pressed="${ui.bars === 'year'}"><span class="chip-ico" aria-hidden="true">▮</span>${f.esc(T('histYearly'))}</button>

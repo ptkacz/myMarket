@@ -166,3 +166,25 @@ body {
 /* Kręcące się kółko ładowania */
 .spinner { width: 1.25rem; height: 1.25rem; border-radius: 9999px; border: 2px solid rgb(226 232 240); border-top-color: rgb(15 23 42); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Przycisk rozwijania karty historii */
+.chev {
+  flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  width: 2rem; height: 2rem; border-radius: 9999px;
+  border: 1px solid rgb(203 213 225); background: rgb(248 250 252); color: rgb(71 85 105);
+  transition: transform .2s, background .15s;
+}
+details[open] > summary .chev { transform: rotate(180deg); background: #fff; }
+
+/* Przycisk „i” i dymek z objaśnieniem */
+.info-btn {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 1.5rem; height: 1.5rem; border-radius: 9999px;
+  border: 1px solid rgb(203 213 225); background: #fff; color: rgb(71 85 105);
+  font-size: .75rem; font-weight: 700; font-style: italic; font-family: Georgia, serif; line-height: 1;
+}
+.info-btn[aria-expanded="true"] { background: rgb(15 23 42); border-color: rgb(15 23 42); color: #fff; }
+.info-bubble {
+  margin: .4rem 0 .6rem; padding: .6rem .75rem; border-radius: .75rem;
+  background: rgb(15 23 42); color: rgb(226 232 240); font-size: .75rem; line-height: 1.45;
+}
