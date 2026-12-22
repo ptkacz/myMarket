@@ -1,5 +1,8 @@
 # Changelog — myMarket
 
+## [1.19.5] — 2026-12-22 (tylko frontend)
+- **Poprawka: chipy naprawdę się ukrywają.** Styl `.chip` nadpisywał klasę `hidden`, więc „Pre/Post” (w portfelu i na Watchliście) był widoczny zawsze, także w trakcie sesji — mimo poprawki logiki w 1.19.2. Dotyczyło to też pozostałych chipów: gotówki, BTC i PLN, gdy nie mają zastosowania.
+
 ## [1.19.4] — 2026-12-22 (tylko frontend)
 - **Dywidendy:** usunięty wiersz „Ostatnie 12 miesięcy” — zostają „W tym roku” (od 1 stycznia) i „Łącznie”. Pole nie zależy już od przełącznika BTC (krypto nie ma dywidend), dymek „i” odpowiednio uproszczony.
 

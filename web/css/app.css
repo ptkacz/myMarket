@@ -134,6 +134,8 @@ body {
 #chip-row { scrollbar-width: none; }
 #chip-row::-webkit-scrollbar { display: none; }
 .chip { flex-shrink: 0; min-height: 2.25rem; }
+/* .chip ustawia display i jest w pliku po klasach Tailwind, więc bez tego „hidden” nie ukrywało chipów */
+.chip.hidden { display: none; }
 .chip-ico { font-size: .85rem; line-height: 1; opacity: .55; transition: opacity .15s; }
 .chip[aria-pressed="true"] .chip-ico { opacity: 1; }
 
