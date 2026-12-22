@@ -4,17 +4,14 @@
   'use strict';
   const T = (k, v) => MM.i18n.t(k, v);
 
-  /** Sumy netto: bieżący rok, ostatnie 12 miesięcy, łącznie oraz rozbicie na spółki. today = 'YYYY-MM-DD'. */
+  /** Sumy netto: bieżący rok (od 1 stycznia), łącznie oraz rozbicie na spółki. today = 'YYYY-MM-DD'. */
   function summary(events, today) {
     const ytdFrom = today.slice(0, 4) + '-01-01';
-    const d = new Date(today + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 365);
-    const ttmFrom = d.toISOString().slice(0, 10);
-    const out = { ytd: 0, ttm: 0, total: 0, count: events.length, byTicker: [] };
+    const out = { ytd: 0, total: 0, count: events.length, byTicker: [] };
     const by = new Map();
     events.forEach(e => {
       out.total += e.net;
       if (e.date >= ytdFrom && e.date <= today) out.ytd += e.net;
-      if (e.date > ttmFrom && e.date <= today) out.ttm += e.net;
       const b = by.get(e.ticker) || { ticker: e.ticker, net: 0, n: 0, last: '' };
       b.net += e.net; b.n++; if (e.date > b.last) b.last = e.date;
       by.set(e.ticker, b);
@@ -26,7 +23,7 @@
   function render(container, result, st, cur) {
     if (!container) return;
     const f = MM.fmt;
-    const events = (result.dividendEvents || []).filter(e => st.includeCrypto || !e.isCrypto);
+    const events = result.dividendEvents || [];
     if (!events.length) { container.classList.add('hidden'); container.innerHTML = ''; return; }
     const wasOpen = !!container.querySelector('details[open]');
     const today = new Date().toISOString().slice(0, 10);
@@ -42,7 +39,7 @@
           </span>
         </summary>
         <div class="px-4 pb-3 text-sm">
-          ${row(T('divYtd'), s.ytd)}${row(T('divTtm'), s.ttm)}${row(T('divTotal'), s.total)}
+          ${row(T('divYtd'), s.ytd)}${row(T('divTotal'), s.total)}
           <div class="mt-2 pt-2 border-t border-slate-100 text-xs space-y-0.5">
             ${s.byTicker.map(b => `<div class="flex justify-between gap-3 tabular-nums"><span class="text-slate-600"><strong class="font-semibold">${f.esc(b.ticker)}</strong> <span class="text-slate-400">${f.esc(T('divPayments', { n: b.n }))} · ${f.esc(f.shortDate(b.last))}</span></span><span class="font-semibold text-slate-700">${f.money(b.net, cur)}</span></div>`).join('')}
           </div>

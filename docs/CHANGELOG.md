@@ -1,5 +1,8 @@
 # Changelog — myMarket
 
+## [1.19.4] — 2026-12-22 (tylko frontend)
+- **Dywidendy:** usunięty wiersz „Ostatnie 12 miesięcy” — zostają „W tym roku” (od 1 stycznia) i „Łącznie”. Pole nie zależy już od przełącznika BTC (krypto nie ma dywidend), dymek „i” odpowiednio uproszczony.
+
 ## [1.19.3] — 2026-12-22 (tylko frontend)
 - **Przyciski „i”** w stylu reszty aplikacji: przy opisie widoku PLN (krótka linia z kursem + dymek z objaśnieniem zakupów, sprzedaży i pozycji otwartych) oraz w polu „Dywidendy” (dymek zamiast stałego opisu).
 

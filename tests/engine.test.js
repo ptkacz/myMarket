@@ -428,10 +428,9 @@ describe('podsumowanie dywidend', () => {
     expect(e[0]).toMatchObject({ ticker: 'AAA', date: '2025-06-01' });
     expect(e[0].net).toBeCloseTo(8.5);
   });
-  it('sumy: rok, 12 miesięcy, łącznie i rozbicie na spółki', () => {
+  it('sumy: rok (od 1 stycznia), łącznie i rozbicie na spółki', () => {
     const s = MM.dividends.summary(evs(), '2026-12-22');
     expect(s.ytd).toBeCloseTo(25);          // 20 + 5
-    expect(s.ttm).toBeCloseTo(25);          // czerwiec 2025 jest starszy niż 365 dni
     expect(s.total).toBeCloseTo(33.5);
     expect(s.byTicker.map(b => b.ticker)).toEqual(['AAA', 'BBB']);
     expect(s.byTicker[0]).toMatchObject({ n: 2 });
