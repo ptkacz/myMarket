@@ -17,9 +17,9 @@
     const ind = document.createElement('div');
     ind.setAttribute('aria-hidden', 'true');
     ind.style.cssText = 'position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 6px);z-index:40;width:2.25rem;height:2.25rem;margin-left:-1.125rem;border-radius:9999px;background:#fff;box-shadow:0 2px 10px rgba(15,23,42,.18);display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transform:translateY(-60px);';
-    ind.innerHTML = '<span class="ptr-ico" style="font-size:1.1rem;line-height:1;color:#0f172a;transition:transform .15s">↓</span><span class="spinner ptr-spin" style="display:none"></span>';
+    ind.innerHTML = '<span class="ptr-ico" style="font-size:1.1rem;line-height:1;color:#0f172a;transition:transform .15s">↓</span>';
     document.body.appendChild(ind);
-    const ico = ind.querySelector('.ptr-ico'), spin = ind.querySelector('.ptr-spin');
+    const ico = ind.querySelector('.ptr-ico');
 
     let startY = null, pull = 0, busy = false;
     const show = (y, ready) => {
@@ -55,12 +55,9 @@
       startY = null; pull = 0;
       if (!go) { hide(); return; }
       busy = true;
-      ico.style.display = 'none'; spin.style.display = '';
-      ind.style.opacity = '1'; ind.style.transform = 'translateY(24px)';
+      hide();                      // zwykła animacja odświeżania: kręci się strzałka ⟳ w nagłówku
       try { await onRefresh(); } catch (e) { /* błąd pokaże standardowy komunikat aplikacji */ }
       busy = false;
-      spin.style.display = 'none'; ico.style.display = '';
-      hide();
     });
     document.addEventListener('touchcancel', () => { startY = null; pull = 0; hide(); }, { passive: true });
   }
