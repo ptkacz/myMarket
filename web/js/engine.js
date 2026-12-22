@@ -116,6 +116,7 @@
     const map = new Map();
     const currencyWarned = new Set();
     let realizedTotal = 0;
+    const dividendEvents = [];   // do podsumowania dywidend: { date, ticker, net, gross, tax, isCrypto }
 
     txs.forEach(t => {
       let p = map.get(t.ticker);
@@ -177,6 +178,7 @@
         const gross = t.quantity * priceBase;
         const net = gross - feeBase;
         target.txs.push(t);
+        if (t.tradeDate) dividendEvents.push({ date: t.tradeDate, ticker: t.ticker, net, gross, tax: feeBase, isCrypto: (instr[t.ticker] ? instr[t.ticker].assetClass : t.assetClass) === 'CRYPTO' });
         target.dividends += net;
         target.dividendsGross += gross;
         target.dividendsTax += feeBase;
@@ -537,7 +539,7 @@
       portfolioName: (payload.portfolio && payload.portfolio.name) || MM.i18n.t('myPortfolio'),
       positions, closed, watchlist, watchlistHits, watchlistAnyExtended,
       cash: { value: cashValue, entries: cashEntries, color: CASH_COLOR },
-      catColors, catMax,
+      catColors, catMax, dividendEvents,
       categoryColor: name => catColors[name] || PALETTE[hashStr(String(name)) % PALETTE.length],
       totals: {
         stocksValue: sum(stocks, p => p.value),

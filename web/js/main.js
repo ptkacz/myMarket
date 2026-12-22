@@ -10,6 +10,7 @@ import './history.js';
 import './chart.js';
 import './ai-export.js';
 import './history-ui.js';
+import './dividends.js';   // [DIVIDENDS]
 import './ptr.js';         // [PTR]
 import './app.js';
 

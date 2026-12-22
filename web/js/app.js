@@ -249,6 +249,7 @@
     applyHighlight();
     renderWatchlist();
     if (MM.historyUi) MM.historyUi.update();
+    if (MM.dividends) MM.dividends.render($('div-section'), state.computed, state, state.computed.base);   // [DIVIDENDS]
   }
 
   function renderNav() {

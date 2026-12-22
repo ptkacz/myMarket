@@ -1,5 +1,10 @@
 # Changelog — myMarket
 
+## [1.16.0] — 2026-12-22 (tylko frontend)
+- **Podsumowanie dywidend:** zwijana linia „Dywidendy (netto)” pod listą pozycji (widoczna tylko, gdy w arkuszu są wiersze DIVIDEND). Po rozwinięciu: suma netto w tym roku, w ostatnich 12 miesiącach i łącznie oraz rozbicie na spółki (liczba wypłat, ostatnia data). Podatek u źródła jest odjęty. Respektuje przełącznik Crypto.
+- **Wycofanie:** `web/js/dividends.js`, import w `main.js`, kontener `#div-section` w `index.html` i jedna linia w `app.js` (`[DIVIDENDS]`); silnik tylko zbiera zdarzenia (`dividendEvents`), co niczego nie psuje.
+- **Testy:** 2 nowe.
+
 ## [1.15.0] — 2026-12-22 (limit „Max %” dla kategorii)
 - **Opcjonalna kolumna `Max %` w arkuszu `Categories`** (kolumna C): wypełniasz tylko tam, gdzie chcesz mieć limit; puste = brak limitu. Udział kategorii = suma udziałów jej pozycji (akcje/ETF względem innych akcji/ETF, krypto względem całości — jak przy pozycjach). Po przekroczeniu: znaczek `⚠ >X%` na liście „By category” i wiersz udziału z limitem w szczegółach kategorii. Bez ostrzeżenia w „Uwagach z arkusza”.
 - **Backend:** odczyt kolumny, `1. Setup sheet` dodaje ją wraz z notatką przy nagłówku. Wymaga aktualizacji `Code.gs`; bez niej aplikacja działa jak dotąd.

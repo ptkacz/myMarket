@@ -411,3 +411,29 @@ describe('limit udziału kategorii (Max % w Categories)', () => {
     expect(c.overMax).toBe(false);
   });
 });
+
+describe('podsumowanie dywidend', () => {
+  const evs = () => compute({
+    transactions: [
+      tx('2025-01-02', 'BUY', 'AAA', 10, 100),
+      tx('2025-06-01', 'DIVIDEND', 'AAA', 10, 1, { fee: 1.5 }),
+      tx('2026-03-01', 'DIVIDEND', 'AAA', 10, 2),
+      tx('2026-05-01', 'BUY', 'BBB', 5, 50), tx('2026-06-01', 'DIVIDEND', 'BBB', 5, 1)
+    ],
+    quotes: { AAA: quote(100, 100), BBB: quote(50, 50) }
+  }).dividendEvents;
+  it('silnik zbiera zdarzenia dywidend (netto po podatku u źródła)', () => {
+    const e = evs();
+    expect(e).toHaveLength(3);
+    expect(e[0]).toMatchObject({ ticker: 'AAA', date: '2025-06-01' });
+    expect(e[0].net).toBeCloseTo(8.5);
+  });
+  it('sumy: rok, 12 miesięcy, łącznie i rozbicie na spółki', () => {
+    const s = MM.dividends.summary(evs(), '2026-12-22');
+    expect(s.ytd).toBeCloseTo(25);          // 20 + 5
+    expect(s.ttm).toBeCloseTo(25);          // czerwiec 2025 jest starszy niż 365 dni
+    expect(s.total).toBeCloseTo(33.5);
+    expect(s.byTicker.map(b => b.ticker)).toEqual(['AAA', 'BBB']);
+    expect(s.byTicker[0]).toMatchObject({ n: 2 });
+  });
+});
