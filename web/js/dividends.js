@@ -34,9 +34,12 @@
     const row = (label, v) => `<div class="flex justify-between gap-3 py-0.5"><span class="text-slate-500">${f.esc(label)}</span><span class="font-semibold tabular-nums text-emerald-700">${f.money(v, cur)}</span></div>`;
     container.innerHTML = `
       <details ${wasOpen ? 'open' : ''} class="rounded-2xl border border-slate-200/80 bg-white">
-        <summary class="cursor-pointer select-none list-none flex items-center justify-between gap-2 px-4 py-3">
-          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">${f.esc(T('divTitle'))}</span>
-          <span class="text-sm font-semibold tabular-nums text-slate-700">${f.money(s.total, cur)}</span>
+        <summary class="flex items-center justify-between gap-2 cursor-pointer select-none px-4 py-3.5 list-none">
+          <span class="min-w-0 text-sm font-bold uppercase tracking-wider text-slate-500">${f.esc(T('divTitle'))}</span>
+          <span class="flex items-center gap-2.5 shrink-0">
+            <span class="text-sm font-semibold tabular-nums text-slate-700">${f.money(s.total, cur)}</span>
+            <span class="chev" aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7.5l5 5 5-5"/></svg></span>
+          </span>
         </summary>
         <div class="px-4 pb-3 text-sm">
           ${row(T('divYtd'), s.ytd)}${row(T('divTtm'), s.ttm)}${row(T('divTotal'), s.total)}
