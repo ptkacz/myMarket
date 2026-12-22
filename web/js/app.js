@@ -439,9 +439,10 @@
     MM.chart.render(el.svg, state.viewData.items, state.viewData.total, {
       style: state.chartStyle,
       showTickers: state.mode === 'stocks',
-      onEnter: (item, e) => { state.hoveredId = item.id; applyHighlight(); showTooltip(item, e); },
-      onMove: e => positionTooltip(e),
-      onLeave: () => { state.hoveredId = null; applyHighlight(); hideTooltip(); },
+      // Najechanie liczy się tylko na urządzeniach z myszką — dotyk na iPhonie udaje „hover” i blokował kliknięcie (karta szczegółów się nie zmieniała)
+      onEnter: (item, e) => { if (!canHover()) return; state.hoveredId = item.id; applyHighlight(); showTooltip(item, e); },
+      onMove: e => { if (canHover()) positionTooltip(e); },
+      onLeave: () => { if (!canHover()) return; state.hoveredId = null; applyHighlight(); hideTooltip(); },
       onSelect: item => {
         const locking = state.lockedId !== item.id;
         state.lockedId = locking ? item.id : null;

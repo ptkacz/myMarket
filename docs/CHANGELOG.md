@@ -1,5 +1,8 @@
 # Changelog — myMarket
 
+## [1.13.3] — 2026-12-22 (tylko frontend)
+- **Poprawka:** dotknięcie wycinka koła na telefonie zmienia teraz także wysuwaną kartę szczegółów (wcześniej zmieniało się tylko koło), a odkliknięcie nie wraca do poprzedniego zaznaczenia. Przyczyna: iPhone udaje „najechanie myszką” przy dotyku — koło reaguje na nie teraz tylko na urządzeniach z myszką (tak jak lista).
+
 ## [1.13.2] — 2026-12-21 (tylko frontend)
 - **Przekroczenie limitu „Max %”** nie pojawia się już w żółtym polu „Uwagi z arkusza” (informacja zostaje przy pozycji na liście i w szczegółach).
 
