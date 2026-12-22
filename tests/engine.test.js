@@ -437,3 +437,44 @@ describe('podsumowanie dywidend', () => {
     expect(s.byTicker[0]).toMatchObject({ n: 2 });
   });
 });
+
+describe('notowania w innej walucie (np. GPW w PLN)', () => {
+  const plnQuote = (reg, prev) => quote(reg, prev, { currency: 'PLN' });
+  it('cena w PLN jest przeliczana na USD po kursie z cashRates; transakcja w PLN po kursie z dnia zakupu', () => {
+    const p = payload({
+      transactions: [tx('2026-01-02', 'BUY', 'PKN', 10, 60, { currency: 'PLN', fxPln: 4 })],   // 600 PLN = 150 USD
+      quotes: { PKN: plnQuote(80, 78) }
+    });
+    p.cashRates = { PLN: 0.25 };
+    const r = MM.engine.compute(p, {});
+    const a = r.positions[0];
+    expect(a.cost).toBeCloseTo(150);
+    expect(a.price).toBeCloseTo(20);          // 80 PLN × 0.25
+    expect(a.value).toBeCloseTo(200);
+    expect(a.pnl).toBeCloseTo(50);
+    expect(r.warnings.some(w => w.code === 'QUOTE_CURRENCY_NOT_CONVERTED')).toBe(false);
+  });
+  it('brak kursu albo waluta „GBp” → cena bez zmian i ostrzeżenie (jedno na walutę)', () => {
+    const p = payload({
+      transactions: [tx('2026-01-02', 'BUY', 'AAA', 1, 10), tx('2026-01-02', 'BUY', 'BBB', 1, 10)],
+      quotes: { AAA: quote(12, 12, { currency: 'GBp' }), BBB: quote(12, 12, { currency: 'GBp' }) }
+    });
+    p.cashRates = { GBp: 0.0125 };
+    const r = MM.engine.compute(p, {});
+    expect(r.warnings.filter(w => w.code === 'QUOTE_CURRENCY_NOT_CONVERTED')).toHaveLength(1);
+    expect(r.positions[0].price).toBeCloseTo(12);
+  });
+  it('waluta USD i brak waluty — bez zmian (brak regresji)', () => {
+    const p = payload({ transactions: [tx('2026-01-02', 'BUY', 'AAA', 1, 10)], quotes: { AAA: quote(12, 12) } });
+    p.cashRates = { PLN: 0.25 };
+    expect(MM.engine.compute(p, {}).positions[0].price).toBeCloseTo(12);
+  });
+});
+
+describe('cena w walucie notowania', () => {
+  it('pozycja z notowaniem w PLN pokazuje też cenę natywną', () => {
+    const p = payload({ transactions: [tx('2026-01-02', 'BUY', 'PKN', 1, 60, { currency: 'PLN', fxPln: 4 })], quotes: { PKN: quote(80, 78, { currency: 'PLN' }) } });
+    p.cashRates = { PLN: 0.25 };
+    expect(MM.engine.compute(p, {}).positions[0].native).toEqual({ cur: 'PLN', price: 80 });
+  });
+});

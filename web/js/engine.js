@@ -88,7 +88,23 @@
     (payload.categories || []).forEach(c => { if (c.color) catColors[c.name] = c.color; if (MM.fmt.isNum(c.maxPct)) catMax[c.name] = c.maxPct; });
 
     // Symbol notowań i data sesji, do której odnosi się kurs (potrzebne do zmiany dziennej)
-    const quotes = payload.quotes || {};
+    // Notowania w walucie innej niż bazowa (np. GPW w PLN) przeliczamy po bieżącym kursie (payload.cashRates: waluta → USD).
+    // Bez kursu (lub dla walut z częściami ułamkowymi, np. „GBp”) cena zostaje bez zmian i pokazujemy ostrzeżenie.
+    const quotes = {};
+    const quoteCurWarned = new Set();
+    Object.keys(payload.quotes || {}).forEach(k => {
+      const q = payload.quotes[k];
+      const c = q && q.currency;
+      if (!q || !c || c === base) { quotes[k] = q; return; }
+      const rate = base === 'USD' && /^[A-Z]{3}$/.test(c) && payload.cashRates ? payload.cashRates[c] : null;
+      if (rate > 0) {
+        const s = v => (MM.fmt.isNum(v) ? v * rate : v);
+        quotes[k] = Object.assign({}, q, { regular: s(q.regular), previousClose: s(q.previousClose), pre: s(q.pre), post: s(q.post), currency: base, originalCurrency: c, nativeRegular: q.regular });
+      } else {
+        quotes[k] = q;
+        if (!quoteCurWarned.has(c)) { quoteCurWarned.add(c); warnings.push({ level: 'warn', code: 'QUOTE_CURRENCY_NOT_CONVERTED', where: k, params: { symbol: k, cur: c, base } }); }
+      }
+    });
     const symbolFor = (ticker, assetClass) => {
       if (payload.symbols && payload.symbols[ticker]) return payload.symbols[ticker];   // jedno źródło prawdy: backend
       const meta = instr[ticker];
@@ -379,6 +395,7 @@
         totalCost,
         price, priceSource, priceTime, staleDate,
         regularPrice: q ? q.regular : null,
+        native: q && q.originalCurrency && MM.fmt.isNum(q.nativeRegular) ? { cur: q.originalCurrency, price: q.nativeRegular } : null,   // cena w walucie notowania (np. PLN)
         previousClose: prevClose,
         extended: ext,
         earnings: parseEarnings(earningsMap[symbol] || earningsMap[p.ticker]),

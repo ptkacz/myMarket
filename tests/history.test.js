@@ -137,3 +137,15 @@ describe('historia: wartość i koszt', () => {
     expect(H.realizedBars([], 'year', null, null)).toEqual([]);
   });
 });
+
+describe('historia: notowania w innej walucie (np. GPW w PLN)', () => {
+  it('ceny z serii w PLN są przeliczane po bieżącym kursie (cashRates), USD bez zmian', () => {
+    const s = series('2025-01-06', 5, () => 40);                         // 40 PLN
+    const spy = series('2025-01-06', 5, () => 500);
+    const p = { ...base, transactions: [tx('2025-01-06', 'BUY', 'PKN', 10, 10)], quotes: { PKN: { currency: 'PLN', regular: 40 } }, cashRates: { PLN: 0.25 }, symbols: { PKN: 'PKN' } };
+    const r = H.build(p, { PKN: s, SPY: spy }, { today: '2025-01-10' });
+    expect(r.points.at(-1).value).toBeCloseTo(10 * 40 * 0.25);          // 100 USD
+    const usd = H.build({ ...p, quotes: { PKN: { currency: 'USD', regular: 40 } } }, { PKN: s, SPY: spy }, { today: '2025-01-10' });
+    expect(usd.points.at(-1).value).toBeCloseTo(400);
+  });
+});

@@ -56,7 +56,15 @@
     const quotes = {};
     Object.keys(payload.quotes || {}).forEach(k => {
       const q = payload.quotes[k];
-      quotes[k] = Object.assign({}, q, { currency: 'PLN', regular: scale(q.regular), previousClose: scale(q.previousClose), pre: scale(q.pre), post: scale(q.post) });
+      const c = q.currency || 'USD';
+      // współczynnik na PLN: USD × dzisiejszy kurs; PLN bez zmian; inna waluta przez USD (cashRates); nieznana — bez zmian (silnik ostrzeże)
+      let m = null;
+      if (c === 'USD') m = R;
+      else if (c === 'PLN') m = 1;
+      else if (/^[A-Z]{3}$/.test(c) && payload.cashRates && payload.cashRates[c] > 0) m = payload.cashRates[c] * R;
+      if (m === null) { quotes[k] = q; return; }
+      const s = v => (isNum(v) ? v * m : v);
+      quotes[k] = Object.assign({}, q, { currency: 'PLN', regular: s(q.regular), previousClose: s(q.previousClose), pre: s(q.pre), post: s(q.post) });
     });
 
     const cash = (payload.cash || []).map(c => {

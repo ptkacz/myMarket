@@ -77,3 +77,18 @@ describe('widok PLN', () => {
     expect(JSON.stringify(p)).toBe(snap);
   });
 });
+
+describe('widok PLN: notowania w PLN (GPW)', () => {
+  it('cena w PLN zostaje bez przeliczenia, cena w USD × kurs; koszt transakcji w PLN bez zmian', () => {
+    const p = payload({
+      transactions: [tx('2026-01-02', 'BUY', 'PKN', 10, 60, { currency: 'PLN', fxPln: 4 }), tx('2026-01-02', 'BUY', 'AAA', 1, 100, { fxPln: 4 })],
+      quotes: { PKN: quote(80, 78, { currency: 'PLN' }), AAA: quote(120, 120) }
+    });
+    Object.assign(p, { usdPln: { rate: 4, date: '2026-12-18' }, cashRates: { PLN: 0.25 } });
+    const r = MM.engine.compute(MM.pln.convert(p).payload, {});
+    const by = t => r.positions.find(x => x.ticker === t);
+    expect(by('PKN').value).toBeCloseTo(800);
+    expect(by('PKN').cost).toBeCloseTo(600);
+    expect(by('AAA').value).toBeCloseTo(480);
+  });
+});

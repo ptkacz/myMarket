@@ -82,6 +82,17 @@
       events.push({ date: t.tradeDate, type: t.type, ticker: t.ticker, qty: t.quantity * futureFactor(t), rawQty: t.quantity, price, fee, feeBtc: t.feeBtc || 0, mult: futureFactor(t) });
     });
 
+    // Notowania w innej walucie niż USD (np. GPW w PLN): ceny z serii przeliczane po BIEŻĄCYM kursie (przybliżenie — bez historii kursów).
+    // Waluta z notowania, a gdy go nie ma (pozycja dawno zamknięta) — z kolumny Currency w Instruments.
+    const qfxCache = {};
+    const quoteFx = (sym, ticker) => {
+      if (qfxCache[sym] !== undefined) return qfxCache[sym];
+      const q = payload.quotes && payload.quotes[sym];
+      const c = (q && q.currency) || (instr[ticker] && instr[ticker].currency) || null;
+      const r = c && c !== 'USD' && /^[A-Z]{3}$/.test(c) && payload.cashRates ? payload.cashRates[c] : null;
+      return (qfxCache[sym] = r > 0 ? r : 1);
+    };
+
     const spy = series.SPY || null;
     const firstDate = txs[0].tradeDate;
     const today = opts.today || new Date().toISOString().slice(0, 10);
@@ -153,8 +164,9 @@
         if (p.qty <= EPS) return;
         const sym = symOf(tk);
         let px = d === today && opts.live && opts.live[sym] != null ? opts.live[sym] : priceOn(sym, d);
-        if (px == null) { px = p.cost / p.qty; estimated = true; }
-        value += p.qty * px;
+        let fx = 1;
+        if (px == null) { px = p.cost / p.qty; estimated = true; } else fx = quoteFx(sym, tk);   // cena zastępcza (koszt) jest już w USD
+        value += p.qty * px * fx;
         cost += p.cost;
       });
       if (estimated) out.estimatedDays++;

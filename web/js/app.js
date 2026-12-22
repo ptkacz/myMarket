@@ -5,7 +5,7 @@
   // Wersja pochodzi z package.json (Vite podstawia ją przy budowaniu).
   const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
   // Najstarsza wersja Code.gs, z którą aplikacja działa w pełni (starsza → komunikat „zaktualizuj skrypt”).
-  const RECOMMENDED_BACKEND = '1.13.0';
+  const RECOMMENDED_BACKEND = '1.19.0';
   const KEY_PREFS = 'mm.prefs';
   const AUTO_REFRESH_MS = 60_000;
 
@@ -830,7 +830,7 @@
     return `
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div><span class="text-slate-400 block">${f.esc(T('lblAvgBuy'))}</span><span class="font-semibold tabular-nums">${f.price(p.avgCost, cur)}</span></div>
-        <div><span class="text-slate-400 block">${f.esc(T('lblPrice'))}${p.priceSource === 'pre' ? ' (pre)' : p.priceSource === 'post' ? ' (post)' : ''}</span><span class="font-semibold tabular-nums">${f.price(p.price, cur)}</span>${p.staleDate ? `<span class="block text-[10px] font-medium text-amber-600">${f.esc(T('quoteFrom', { date: p.staleDate }))}</span>` : ''}</div>
+        <div><span class="text-slate-400 block">${f.esc(T('lblPrice'))}${p.priceSource === 'pre' ? ' (pre)' : p.priceSource === 'post' ? ' (post)' : ''}</span><span class="font-semibold tabular-nums">${f.price(p.price, cur)}</span>${p.native ? `<span class="block text-[10px] font-medium text-slate-400 tabular-nums">${f.price(p.native.price, p.native.cur)}</span>` : ''}${p.staleDate ? `<span class="block text-[10px] font-medium text-amber-600">${f.esc(T('quoteFrom', { date: p.staleDate }))}</span>` : ''}</div>
         <div><span class="text-slate-400 block">${f.esc(T('lblCost'))}</span><span class="font-semibold tabular-nums">${f.money(p.cost, cur)}</span></div>
         <div><span class="text-slate-400 block">${f.esc(T('lblPnl'))}</span><span class="font-bold tabular-nums ${f.gainClass(p.pnl)}">${f.signedMoney(p.pnl, cur)}</span></div>
       </div>

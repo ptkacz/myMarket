@@ -10,7 +10,7 @@
  */
 
 const API_VERSION = 1;
-const APP_VERSION = '1.17.0';
+const APP_VERSION = '1.19.0';
 
 const SHEETS = {
   START: 'Start',
@@ -263,6 +263,32 @@ function buildPortfolio_(opts) {
   }
 
   const quotes = symbols.length ? getQuotes_(symbols, fresh) : {};
+
+  // Notowania w innej walucie niż USD (np. spółki z GPW w PLN) → kurs waluty do USD (te same pary co dla gotówki).
+  // Waluty z częściami ułamkowymi (np. „GBp” — pensy) nie są obsługiwane: silnik pokaże ostrzeżenie.
+  const cashCurrencies = {};
+  Object.keys(cashPairs).forEach(function (c) { cashCurrencies[c] = true; });
+  if (base === 'USD') {
+    const need = {};
+    Object.keys(quotes).forEach(function (s) {
+      const c = quotes[s] && quotes[s].currency;
+      if (c && c !== 'USD' && /^[A-Z]{3}$/.test(c) && !cashPairs[c]) need[c] = true;
+    });
+    instruments.forEach(function (i) {
+      const c = i.currency;
+      if (c && c !== 'USD' && /^[A-Z]{3}$/.test(c) && !cashPairs[c]) need[c] = true;
+    });
+    const extra = [];
+    Object.keys(need).forEach(function (c) {
+      const sym = cashPairSymbol_(c);
+      cashPairs[c] = sym;
+      extra.push(sym);
+    });
+    if (extra.length) {
+      const eq = getQuotes_(extra, fresh);
+      extra.forEach(function (s) { if (eq[s]) quotes[s] = eq[s]; });
+    }
+  }
   const cashSymbolSet = {};
   Object.keys(cashPairs).forEach(function (c) { cashSymbolSet[cashPairs[c]] = true; });
 
@@ -270,7 +296,7 @@ function buildPortfolio_(opts) {
   Object.keys(cashPairs).forEach(function (c) {
     const rate = cashRateToUsd_(c, quotes[cashPairs[c]]);
     if (rate !== null) cashRates[c] = round_(rate, 6);
-    else warn_(warnings, 'warn', 'NO_CASH_RATE', SHEETS.CASH, { currency: c }, 'No exchange rate for cash in ' + c + ' — balance skipped.');
+    else if (cashCurrencies[c]) warn_(warnings, 'warn', 'NO_CASH_RATE', SHEETS.CASH, { currency: c }, 'No exchange rate for cash in ' + c + ' — balance skipped.');
   });
   // Pary walutowe służą tylko do przeliczeń gotówki — nie wysyłamy ich jako notowań
   Object.keys(cashSymbolSet).forEach(function (sym) { delete quotes[sym]; });

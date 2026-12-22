@@ -83,7 +83,7 @@
     const live = {};
     const quotes = st.payload.quotes || {};
     Object.keys(quotes).forEach(s => { const q = quotes[s]; if (q && typeof q.regular === 'number') live[s] = q.regular; });
-    ui.built = MM.history.build(st.payload, ui.series, { includeCrypto: st.includeCrypto, base: st.computed.base, live });
+    ui.built = MM.history.build(st.payload, ui.series, { includeCrypto: st.includeCrypto, base: (st.payload.portfolio && st.payload.portfolio.baseCurrency) || 'USD', live });   // historia zawsze w walucie bazowej danych (USD), także gdy widok jest w PLN
   }
 
   /** Wywoływane po każdym przeliczeniu danych w aplikacji. */

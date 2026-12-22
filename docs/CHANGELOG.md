@@ -1,5 +1,13 @@
 # Changelog — myMarket
 
+## [1.19.0] — 2026-12-22 (instrumenty w PLN, np. GPW — etap 4A)
+- **Notowania w PLN (i innych walutach 3-literowych) są przeliczane na USD** po bieżącym kursie — wcześniej cena z GPW byłaby traktowana jak dolary. Koszt zakupu transakcji w PLN jest przeliczany po kursie NBP z dnia zakupu (jak dotąd). W szczegółach pozycji pod ceną widać cenę w walucie notowania (np. `80,00 PLN`).
+- **Historia portfela:** ceny z serii w obcej walucie przeliczane po **bieżącym** kursie (przybliżenie — bez historii kursów). Waluta z notowania, a dla dawno zamkniętych pozycji — z kolumny `Currency` w `Instruments`.
+- **Widok PLN** obsługuje takie pozycje (cena w PLN zostaje bez zmian).
+- **Ograniczenia:** waluty z częściami ułamkowymi (np. `GBp` — pensy) i brak kursu → cena bez przeliczenia + ostrzeżenie w „Uwagach z arkusza”. Waluty typu EUR dla *transakcji* (kurs do USD z dnia zakupu) to osobny, niewdrożony etap (4B).
+- **Backend:** pobiera kurs do USD dla walut notowań i walut z `Instruments` (pole `cashRates`). `RECOMMENDED_BACKEND` = 1.19.0 — wymagana aktualizacja `Code.gs`.
+- **Testy:** 7 nowych.
+
 ## [1.18.0] — 2026-12-22 (tylko frontend)
 - **Portfolio history:** nowy horyzont **5Y** (5 lat) między 1Y a All. Przy krótszej historii pokazuje cały okres, tak jak All.
 - **Testy:** 1 nowy.

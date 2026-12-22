@@ -374,3 +374,28 @@ describe('limit udziału (Max %) w Categories', () => {
     expect(changes).toHaveLength(1);
   });
 });
+
+describe('notowania w innej walucie (kurs do USD także bez gotówki w tej walucie)', () => {
+  it('dla spółki z GPW (waluta notowania PLN) payload ma cashRates.PLN, a para walutowa nie trafia do notowań', () => {
+    const sh = [
+      new FakeSheet('Instruments', [['Ticker', 'Name', 'Category', 'Asset Class', 'Quote Symbol', 'Currency', 'Color'], ['PKN', 'Orlen', 'Paliwa', 'Stock', 'PKN.WA', 'PLN', '']]),
+      new FakeSheet('Stocks', [['Trade Date', 'Settle Date', 'Type', 'Ticker', 'Quantity', 'Price', 'Currency', 'Fee', 'FX PLN (auto)', 'Note'], ['2025-12-01', '', 'BUY', 'PKN', 10, 60, 'PLN', 0, 3.6, '']]),
+      new FakeSheet('Crypto', [['Trade Date', 'Settle Date', 'Type', 'Ticker', 'Quantity', 'Price', 'Currency', 'Fee', 'Fee BTC', 'FX PLN (auto)', 'Note']]),
+      new FakeSheet('Settings', [['Setting', 'Value', 'Description'], ['Base Currency', 'USD', '']])
+    ];
+    const fetcher = url => {
+      const m = /chart\/([^?]+)\?/.exec(url);
+      if (!m) return null;
+      const sym = decodeURIComponent(m[1]);
+      if (sym === 'PKN.WA') return yahooChart({ symbol: sym, price: 80, prev: 78, now: NOW, tz: 'Europe/Warsaw', extra: { currency: 'PLN' } });
+      if (sym === 'USDPLN=X') return yahooChart({ symbol: sym, price: 4, prev: 4, now: NOW, extra: { currency: 'PLN' } });
+      return { code: 404, body: '' };
+    };
+    const g = loadGas({ sheets: sh, fetch: fetcher });
+    const p = g.fn.buildPortfolio_({ fresh: true });
+    expect(p.quotes['PKN.WA'].currency).toBe('PLN');
+    expect(p.cashRates.PLN).toBeCloseTo(0.25);
+    expect(p.quotes['USDPLN=X']).toBeUndefined();
+    expect(p.warnings.some(w => w.code === 'NO_CASH_RATE')).toBe(false);
+  });
+});
