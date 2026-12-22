@@ -495,8 +495,9 @@
       ? `<span class="text-[10px] font-semibold uppercase px-1 py-0 leading-[16px] rounded bg-amber-50 text-amber-700 shrink-0">${item.position.extended.type}</span>`
       : '';
 
-    const maxTag = item.kind === 'position' && item.position.overMax
-      ? `<span class="text-[10px] font-bold px-1 py-0 leading-[16px] rounded bg-amber-100 text-amber-800 border border-amber-200/80 shrink-0" title="${f.esc(T('lblMaxPct'))} ${f.pct(item.position.maxPct, 0)}">⚠ &gt;${f.pct(item.position.maxPct, 0)}</span>`
+    const overMaxItem = item.kind === 'position' ? item.position : (item.kind === 'category' ? item : null);
+    const maxTag = overMaxItem && overMaxItem.overMax
+      ? `<span class="text-[10px] font-bold px-1 py-0 leading-[16px] rounded bg-amber-100 text-amber-800 border border-amber-200/80 shrink-0" title="${f.esc(T('lblMaxPct'))} ${f.pct(overMaxItem.maxPct, 0)}">⚠ &gt;${f.pct(overMaxItem.maxPct, 0)}</span>`
       : '';
 
     const dailyLine = item.dailyPct !== null
@@ -787,6 +788,7 @@
           <span class="truncate">${f.esc(T('lblOpenPnl'))}: <strong class="${f.gainClass(item.unrealizedPnl)}">${f.signedMoney(item.unrealizedPnl, cur)}</strong></span>
           <span class="truncate text-right">${f.esc(T('lblPartialRealizedCat'))}: ${partialVal}</span>
           ${item.dividends ? `<span class="truncate col-span-2">${f.esc(T('lblDividends'))}: <strong class="${f.gainClass(item.dividends)}">${f.signedMoney(item.dividends, cur)}</strong></span>` : ''}
+          ${item.maxPct !== null && item.maxPct !== undefined ? `<span class="truncate col-span-2">${f.esc(T(item.positions.every(x => !x.isCrypto) ? 'lblShareStocks' : 'lblShare'))}: <strong class="${item.overMax ? 'text-amber-700' : 'font-medium text-slate-700'}">${f.pct(item.share, 1)}</strong> <span class="${item.overMax ? 'text-amber-700 font-semibold' : 'text-slate-400'}">(${f.esc(T('lblMaxPct'))} ${f.pct(item.maxPct, 0)}${item.overMax ? ' ⚠' : ''})</span></span>` : ''}
         </div>`;
     }
     const p = item.position;

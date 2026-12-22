@@ -84,7 +84,8 @@
     const instr = {};
     (payload.instruments || []).forEach(i => { instr[i.ticker] = i; });
     const catColors = {};
-    (payload.categories || []).forEach(c => { if (c.color) catColors[c.name] = c.color; });
+    const catMax = {};
+    (payload.categories || []).forEach(c => { if (c.color) catColors[c.name] = c.color; if (MM.fmt.isNum(c.maxPct)) catMax[c.name] = c.maxPct; });
 
     // Symbol notowań i data sesji, do której odnosi się kurs (potrzebne do zmiany dziennej)
     const quotes = payload.quotes || {};
@@ -536,7 +537,7 @@
       portfolioName: (payload.portfolio && payload.portfolio.name) || MM.i18n.t('myPortfolio'),
       positions, closed, watchlist, watchlistHits, watchlistAnyExtended,
       cash: { value: cashValue, entries: cashEntries, color: CASH_COLOR },
-      catColors,
+      catColors, catMax,
       categoryColor: name => catColors[name] || PALETTE[hashStr(String(name)) % PALETTE.length],
       totals: {
         stocksValue: sum(stocks, p => p.value),
@@ -635,7 +636,12 @@
         if (p.daily !== null) { g.daily += p.daily; g.dailyBase += p.dailyBase || 0; g.hasDaily = true; }
         g.positions.push(p);
       });
-      items = Array.from(groups.values()).map(g => ({
+      items = Array.from(groups.values()).map(g => {
+        // Limit „Max %” kategorii (opcjonalny): udział = suma udziałów wszystkich otwartych pozycji kategorii
+        const maxPct = MM.fmt.isNum((result.catMax || {})[g.label]) ? result.catMax[g.label] : null;
+        const share = maxPct === null ? null : result.positions.filter(p => p.category === g.label).reduce((s, p) => s + (p.share || 0), 0);
+        return { ...g, maxPct, share, overMax: maxPct !== null && share > maxPct + 1e-9 };
+      }).map(g => ({
         ...g,
         subtitle: g.positions.map(p => p.ticker).join(', '),
         pnlPct: g.peakCost > 0 ? (g.pnl / g.peakCost) * 100 : null,

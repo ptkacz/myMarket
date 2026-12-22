@@ -353,3 +353,24 @@ describe('limit udziału (Max %) w Instruments', () => {
     expect(r.map(i => i.maxPct)).toEqual([25, null]);
   });
 });
+
+describe('limit udziału (Max %) w Categories', () => {
+  it('readCategories_ czyta kolumnę „Max %” (opcjonalną)', () => {
+    const g = loadGas({ sheets: [new FakeSheet('Categories', [['Category', 'Color', 'Max %'], ['Chipy', '', 40], ['Inne', '', '']])] });
+    expect(g.fn.readCategories_(g.ss).map(c => c.maxPct)).toEqual([40, null]);
+  });
+  it('arkusz bez tej kolumny działa jak dotąd (maxPct = null)', () => {
+    const g = loadGas({ sheets: [new FakeSheet('Categories', [['Category', 'Color'], ['Chipy', '']])] });
+    expect(g.fn.readCategories_(g.ss)[0].maxPct).toBe(null);
+  });
+  it('ensureCategoriesMaxColumn_ dodaje nagłówek w kolumnie C, przed legendą kolorów, i nie dubluje', () => {
+    const g = loadGas({ sheets: [new FakeSheet('Categories', [['Category', 'Color', '', 'Color legend'], ['Chipy', '', '', '']])] });
+    const sh = g.state.sheets.find(s => s.name === 'Categories');
+    const changes = [];
+    g.fn.ensureCategoriesMaxColumn_(g.ss.getSheetByName('Categories'), changes);
+    expect(sh.rows[0][2]).toBe('Max %');
+    expect(sh.rows[0][3]).toBe('Color legend');
+    g.fn.ensureCategoriesMaxColumn_(g.ss.getSheetByName('Categories'), changes);
+    expect(changes).toHaveLength(1);
+  });
+});

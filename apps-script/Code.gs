@@ -10,7 +10,7 @@
  */
 
 const API_VERSION = 1;
-const APP_VERSION = '1.13.0';
+const APP_VERSION = '1.15.0';
 
 const SHEETS = {
   START: 'Start',
@@ -71,8 +71,8 @@ const INSTR_CANONICAL = {
 };
 
 const CAT_HEADERS = ['Category', 'Color'];
-const CAT_FIELDS = { category: 'name', kategoria: 'name', color: 'color', kolor: 'color' };
-const CAT_CANONICAL = { name: 'Category', color: 'Color' };
+const CAT_FIELDS = { category: 'name', kategoria: 'name', color: 'color', kolor: 'color', max: 'maxPct', maxpct: 'maxPct', limit: 'maxPct', limitpct: 'maxPct', maxudzial: 'maxPct' };
+const CAT_CANONICAL = { name: 'Category', color: 'Color', maxPct: 'Max %' };
 
 const CASH_HEADERS = ['Currency', 'Balance', 'Description'];
 const CASH_FIELDS = { currency: 'currency', waluta: 'currency', balance: 'amount', saldo: 'amount', description: 'label', opis: 'label' };
@@ -497,7 +497,7 @@ function readCategories_(ss) {
   const rows = readTable_(ss, SHEETS.CATEGORIES, CAT_FIELDS) || [];
   return rows
     .filter(function (r) { return String(r.name || '').trim(); })
-    .map(function (r) { return { row: r._row, name: String(r.name).trim(), color: normColor_(r.color) }; });
+    .map(function (r) { return { row: r._row, name: String(r.name).trim(), color: normColor_(r.color), maxPct: maxPct_(r.maxPct) }; });
 }
 
 function readCash_(ss, warnings) {
@@ -1315,6 +1315,7 @@ function setupSpreadsheet() {
   // 5. Apply formatting and dropdown validations
   [stocks, crypto].forEach(formatTxSheet_);
   formatWatchlistSheet_(watch);
+  ensureCategoriesMaxColumn_(cats, changes);
   formatCategoriesSheet_(cats);
   ensureInstrumentsMaxColumn_(instr, changes);
   formatInstrumentsSheet_(instr);
@@ -1602,17 +1603,33 @@ function writeColorLegend_(sh, startCol, changes) {
 }
 
 function formatCategoriesSheet_(sh) {
-  setColWidths_(sh, CAT_FIELDS, { name: 240, color: 110 });
+  setColWidths_(sh, CAT_FIELDS, { name: 240, color: 110, maxPct: 80 });
+  const mx = dataColRange_(sh, CAT_FIELDS, 'maxPct');
+  if (mx) mx.setNumberFormat('0.##"%"');
+  const mxCol = findHeaderCol_(sh, CAT_FIELDS, 'maxPct');
+  if (mxCol !== -1) {
+    sh.getRange(1, mxCol).setNote('Optional limit: the maximum share of the portfolio this whole category should have, in percent (e.g. 40). ' +
+      'Leave empty for no limit. Share = sum of the shares of the category positions.');
+  }
 }
 
 /** Kolumna „Max %” (limit udziału w portfelu): trafia do pierwszej pustej komórki nagłówka przed legendą kolorów (kolumna H). */
 function ensureInstrumentsMaxColumn_(sh, changes) {
-  if (findHeaderCol_(sh, INSTR_FIELDS, 'maxPct') !== -1) return;
-  const legendCol = INSTR_HEADERS.length + 2;
+  ensureMaxColumn_(sh, INSTR_FIELDS, INSTR_HEADERS.length, changes);
+}
+
+/** Kolumna „Max %” w Categories (opcjonalny limit udziału całej kategorii) — w kolumnie C, przed legendą kolorów. */
+function ensureCategoriesMaxColumn_(sh, changes) {
+  ensureMaxColumn_(sh, CAT_FIELDS, CAT_HEADERS.length, changes);
+}
+
+function ensureMaxColumn_(sh, fields, headersLen, changes) {
+  if (findHeaderCol_(sh, fields, 'maxPct') !== -1) return;
+  const legendCol = headersLen + 2;
   const lastCol = Math.max(sh.getLastColumn(), 1);
   const row1 = sh.getRange(1, 1, 1, lastCol).getValues()[0];
   let col = -1;
-  for (let c = INSTR_HEADERS.length + 1; c < legendCol; c++) {
+  for (let c = headersLen + 1; c < legendCol; c++) {
     if (String(row1[c - 1] || '').trim() === '') { col = c; break; }
   }
   if (col === -1) col = lastCol + 1;

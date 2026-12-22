@@ -58,7 +58,7 @@
       ],
       cash: [{ currency: 'USD', amount: 1180, label: 'Wolne środki u brokera' }],
       categories: [
-        { name: 'Półprzewodniki i sprzęt AI', color: '#10B981' },
+        { name: 'Półprzewodniki i sprzęt AI', color: '#10B981', maxPct: 40 },
         { name: 'Platformy / Reklama AI', color: '#2563EB' },
         { name: 'Chmura / Infrastruktura AI', color: '#F97316' },
         { name: 'Oprogramowanie / SaaS AI', color: '#06B6D4' },

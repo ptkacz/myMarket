@@ -387,3 +387,27 @@ describe('limit udziału: podstawa dla akcji i krypto', () => {
     expect(by('BTC').overMax).toBe(false);          // 50 nie przekracza 50
   });
 });
+
+describe('limit udziału kategorii (Max % w Categories)', () => {
+  const base = () => ({
+    transactions: [tx('2025-01-02', 'BUY', 'AAA', 30, 10), tx('2025-01-02', 'BUY', 'BBB', 30, 10), tx('2025-01-02', 'BUY', 'CCC', 40, 10)],
+    quotes: { AAA: quote(10, 10), BBB: quote(10, 10), CCC: quote(10, 10) },
+    instruments: ['AAA', 'BBB', 'CCC'].map(t => ({ ticker: t, name: t, category: t === 'CCC' ? 'Inne' : 'Chipy', assetClass: 'STOCK' }))
+  });
+  it('udział kategorii = suma udziałów pozycji; przekroczenie oznaczone, bez ostrzeżenia w „Uwagach”', () => {
+    const r = compute({ ...base(), categories: [{ name: 'Chipy', maxPct: 50 }, { name: 'Inne', maxPct: 60 }] });
+    const v = viewOf(r, { mode: 'categories' });
+    const by = l => v.items.find(i => i.label === l);
+    expect(by('Chipy').share).toBeCloseTo(60);
+    expect(by('Chipy').overMax).toBe(true);
+    expect(by('Inne').share).toBeCloseTo(40);
+    expect(by('Inne').overMax).toBe(false);
+    expect(r.warnings.some(w => w.code === 'OVER_MAX')).toBe(false);
+  });
+  it('kategoria bez limitu nie ma udziału ani oznaczenia', () => {
+    const r = compute({ ...base(), categories: [{ name: 'Chipy' }] });
+    const c = viewOf(r, { mode: 'categories' }).items.find(i => i.label === 'Chipy');
+    expect(c.maxPct).toBe(null);
+    expect(c.overMax).toBe(false);
+  });
+});
