@@ -51,7 +51,7 @@
       scopeAll: 'All',
       scopeClosed: 'Closed',
       chipCash: 'Cash',
-      chipCrypto: 'Crypto',
+      chipCrypto: 'BTC',
       chipPrePost: 'Pre/Post',
 
       // Eyebrows & labels
@@ -108,8 +108,8 @@
       sheetWarnings: 'Sheet notices ({n})',
       myPortfolio: 'My portfolio',
       chipPln: 'PLN',
-      plnChipTip: 'Show values in PLN (cost at NBP rates from transaction days)',
-      plnNote: 'Values in PLN · today\'s rate {rate} (NBP, {date}) · cost at NBP rates from the days of purchase, so profit includes the currency effect. History chart stays in USD.',
+      plnChipTip: 'Show values in PLN (purchases and sales at NBP rates from transaction days)',
+      plnNote: 'Values in PLN · today\'s rate {rate} (NBP, {date}) · purchases and sales at NBP rates from the transaction days, open positions at today\'s rate, so profit includes the currency effect. History chart stays in USD.',
       w_PLN_FX_APPROX: '{n} transaction(s) without a USD/PLN rate — the nearest known rate was used in the PLN view (run Update FX rates).',
       w_NO_FX_PLN: 'Missing FX PLN rate for {ticker} ({date}) — run myMarket → Update FX rates (NBP) or enter USD/PLN manually.',
       w_CURRENCY_NOT_CONVERTED: 'Currency {cur} ≠ {base} is not converted — result may be inaccurate.',
@@ -347,7 +347,7 @@
       scopeAll: 'Wszystkie',
       scopeClosed: 'Zamknięte',
       chipCash: 'Gotówka',
-      chipCrypto: 'Krypto',
+      chipCrypto: 'BTC',
       chipPrePost: 'Pre/Post',
 
       // Eyebrows & labels
@@ -404,8 +404,8 @@
       sheetWarnings: 'Uwagi z arkusza ({n})',
       myPortfolio: 'Mój portfel',
       chipPln: 'PLN',
-      plnChipTip: 'Pokaż wartości w PLN (koszt wg kursów NBP z dni transakcji)',
-      plnNote: 'Wartości w PLN · dzisiejszy kurs {rate} (NBP, {date}) · koszt wg kursów NBP z dni zakupów, więc zysk uwzględnia efekt kursu waluty. Wykres historii zostaje w USD.',
+      plnChipTip: 'Pokaż wartości w PLN (zakupy i sprzedaże wg kursów NBP z dni transakcji)',
+      plnNote: 'Wartości w PLN · dzisiejszy kurs {rate} (NBP, {date}) · zakupy i sprzedaże wg kursów NBP z dni transakcji, pozycje otwarte wg dzisiejszego kursu, więc zysk uwzględnia efekt kursu waluty. Wykres historii zostaje w USD.',
       w_PLN_FX_APPROX: '{n} transakcji bez kursu USD/PLN — w widoku PLN użyto najbliższego znanego kursu (uruchom Update FX rates).',
       w_NO_FX_PLN: 'Brak kursu FX PLN dla {ticker} ({date}) — uruchom myMarket → Update FX rates (NBP) albo wpisz USD/PLN ręcznie.',
       w_CURRENCY_NOT_CONVERTED: 'Waluta {cur} ≠ {base} nie jest przeliczana — wynik może być niedokładny.',

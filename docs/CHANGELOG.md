@@ -1,5 +1,10 @@
 # Changelog — myMarket
 
+## [1.19.1] — 2026-12-22 (poprawki wyglądu, tylko frontend)
+- **Dywidendy:** nagłówek i okrągła strzałka rozwijania w tym samym stylu co „Portfolio history”.
+- **Pull-to-refresh:** bez dodatkowego kółka na środku — po puszczeniu kręci się tylko strzałka ⟳ w nagłówku (jak przy przycisku odświeżania).
+- **Chipy w pasku narzędzi:** ciaśniejsze odstępy (mieszczą się w jednym rzędzie na iPhonie), ikony bliżej napisów, „Crypto/Krypto” zastąpione krótszym „BTC”. Opis widoku PLN wyjaśnia teraz, że także sprzedaże liczone są po kursie z dnia transakcji.
+
 ## [1.19.0] — 2026-12-22 (instrumenty w PLN, np. GPW — etap 4A)
 - **Notowania w PLN (i innych walutach 3-literowych) są przeliczane na USD** po bieżącym kursie — wcześniej cena z GPW byłaby traktowana jak dolary. Koszt zakupu transakcji w PLN jest przeliczany po kursie NBP z dnia zakupu (jak dotąd). W szczegółach pozycji pod ceną widać cenę w walucie notowania (np. `80,00 PLN`).
 - **Historia portfela:** ceny z serii w obcej walucie przeliczane po **bieżącym** kursie (przybliżenie — bez historii kursów). Waluta z notowania, a dla dawno zamkniętych pozycji — z kolumny `Currency` w `Instruments`.
