@@ -394,7 +394,9 @@
     el.chipPln.setAttribute('aria-pressed', state.inPln && state.plnInfo ? 'true' : 'false');
     el.chipPln.title = T('plnChipTip');
     if (state.plnInfo) {
-      el.plnNote.textContent = T('plnNote', { rate: f.num(state.plnInfo.rate, 4), date: state.plnInfo.rateDate ? f.shortDate(state.plnInfo.rateDate) : '—' });
+      const rateTxt = T('plnNote', { rate: f.num(state.plnInfo.rate, 4), date: state.plnInfo.rateDate ? f.shortDate(state.plnInfo.rateDate) : '—' });
+      el.plnNote.innerHTML = `<span class="inline-flex items-center gap-1.5 flex-wrap">${f.esc(rateTxt)}<button type="button" class="info-btn" data-tip="pln" aria-label="${f.esc(T('histInfoLabel'))}">i</button></span>` +
+        `<div class="info-bubble hidden" data-tip-body="pln"><ul class="list-disc pl-4 space-y-0.5">${T('plnTip').split('\n').map(l => `<li>${f.esc(l)}</li>`).join('')}</ul></div>`;
       el.plnNote.classList.remove('hidden');
     } else el.plnNote.classList.add('hidden');
 

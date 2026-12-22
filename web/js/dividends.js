@@ -46,7 +46,8 @@
           <div class="mt-2 pt-2 border-t border-slate-100 text-xs space-y-0.5">
             ${s.byTicker.map(b => `<div class="flex justify-between gap-3 tabular-nums"><span class="text-slate-600"><strong class="font-semibold">${f.esc(b.ticker)}</strong> <span class="text-slate-400">${f.esc(T('divPayments', { n: b.n }))} · ${f.esc(f.shortDate(b.last))}</span></span><span class="font-semibold text-slate-700">${f.money(b.net, cur)}</span></div>`).join('')}
           </div>
-          <p class="text-[11px] text-slate-400 mt-2">${f.esc(T('divNote'))}</p>
+          <div class="mt-2 flex items-center gap-1.5 text-[11px] text-slate-400">${f.esc(T('divNote'))}<button type="button" class="info-btn" data-tip="div" aria-label="${f.esc(T('histInfoLabel'))}">i</button></div>
+          <div class="info-bubble hidden" data-tip-body="div"><ul class="list-disc pl-4 space-y-0.5">${T('divTip').split('\n').map(l => `<li>${f.esc(l)}</li>`).join('')}</ul></div>
         </div>
       </details>`;
     container.classList.remove('hidden');

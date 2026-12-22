@@ -1,5 +1,8 @@
 # Changelog — myMarket
 
+## [1.19.3] — 2026-12-22 (tylko frontend)
+- **Przyciski „i”** w stylu reszty aplikacji: przy opisie widoku PLN (krótka linia z kursem + dymek z objaśnieniem zakupów, sprzedaży i pozycji otwartych) oraz w polu „Dywidendy” (dymek zamiast stałego opisu).
+
 ## [1.19.2] — 2026-12-22 (tylko frontend)
 - **Pre/Post tylko poza sesją regularną:** w trakcie otwartej sesji chip „Pre/Post” znika, a wczorajszy kurs „post” nie jest już pokazywany (ani podmieniany jako cena). Po sesji i w pre-markecie działa jak dotąd; w pre-markecie pierwszeństwo ma dzisiejszy „pre” przed wczorajszym „post”.
 - **Testy:** 3 nowe.
