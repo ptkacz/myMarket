@@ -1,5 +1,9 @@
 # Changelog — myMarket
 
+## [1.18.0] — 2026-12-22 (tylko frontend)
+- **Portfolio history:** nowy horyzont **5Y** (5 lat) między 1Y a All. Przy krótszej historii pokazuje cały okres, tak jak All.
+- **Testy:** 1 nowy.
+
 ## [1.17.0] — 2026-12-22 (widok w PLN)
 - **Przełącznik „zł PLN”** (chip w pasku narzędzi, globalny): wszystkie wartości, koszty i wyniki w PLN. Koszt liczony po kursach NBP USD/PLN z dni transakcji (kolumna `FX PLN (auto)`), wartość i notowania po dzisiejszym kursie NBP — zysk w PLN zawiera więc efekt zmiany kursu. Transakcje wpisane od razu w PLN zostają bez zmian. Pod chipami widać użyty kurs i jego datę.
 - Wykres historii zostaje w USD (także w widoku PLN). Brakujący kurs przy transakcji → użyty najbliższy znany, z ostrzeżeniem w „Uwagach z arkusza”.

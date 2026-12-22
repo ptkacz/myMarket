@@ -4,7 +4,7 @@
   'use strict';
 
   const T = (k, v) => MM.i18n.t(k, v);
-  const RANGES = ['1M', '3M', 'YTD', '1Y', 'ALL'];
+  const RANGES = ['1M', '3M', 'YTD', '1Y', '5Y', 'ALL'];
   const cache = new Map();           // klucz → { ts, series }
   const CACHE_MS = 30 * 60 * 1000;
   let ctx = null;                    // { getState: () => state, F: () => format }

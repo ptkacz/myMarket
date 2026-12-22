@@ -101,6 +101,20 @@ describe('historia: wartość i koszt', () => {
     expect(H.symbolsNeeded({ ...base, transactions: [tx('2024-12-02', 'BUY', 'AAA', 1, 100)] }, true)).toEqual(['AAA', 'SPY']);
   });
 
+  it('zakres 5Y: krótka historia = cały okres; długa historia jest przycinana do 5 lat', () => {
+    const mk = (n, start) => {
+      const days = Array.from({ length: n }, (_, i) => i);
+      return days.map(i => { const d = new Date(Date.parse(start + 'T00:00:00Z') + i * 86400000 * 30); return { date: d.toISOString().slice(0, 10), value: 100 + i, cost: 100, twr: 1 + i / 100, spy: 1 + i / 200 }; });
+    };
+    const short = mk(10, '2025-01-01');
+    expect(H.slice(short, '5Y', '2025-10-01')).toHaveLength(short.length);
+    const long = mk(100, '2018-01-01');                         // ~8 lat, punkt co 30 dni
+    const five = H.slice(long, '5Y', long[long.length - 1].date);
+    expect(five.length).toBeLessThan(long.length);
+    expect(five.length).toBeGreaterThan(55);
+    expect(five[0].pct).toBe(0);
+  });
+
   it('duży zakup przy bardzo małej wartości portfela nie zawyża stopy zwrotu (brak „eksplozji” TWR)', () => {
     const s = series('2025-01-06', 5, i => [100, 100, 101, 101, 102][i]);
     const spy = series('2025-01-06', 5, () => 500);

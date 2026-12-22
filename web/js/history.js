@@ -199,6 +199,7 @@
     if (range === '1M') { dt.setUTCMonth(dt.getUTCMonth() - 1); from = dt.toISOString().slice(0, 10); }
     else if (range === '3M') { dt.setUTCMonth(dt.getUTCMonth() - 3); from = dt.toISOString().slice(0, 10); }
     else if (range === '1Y') { dt.setUTCFullYear(dt.getUTCFullYear() - 1); from = dt.toISOString().slice(0, 10); }
+    else if (range === '5Y') { dt.setUTCFullYear(dt.getUTCFullYear() - 5); from = dt.toISOString().slice(0, 10); }
     else if (range === 'YTD') from = t.slice(0, 4) + '-01-01';
     // bazą jest ostatni punkt PRZED początkiem zakresu (żeby pierwszy dzień zakresu też miał zmianę)
     let startIdx = 0;
