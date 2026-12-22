@@ -1,5 +1,13 @@
 # Changelog — myMarket
 
+## [1.17.0] — 2026-12-22 (widok w PLN)
+- **Przełącznik „zł PLN”** (chip w pasku narzędzi, globalny): wszystkie wartości, koszty i wyniki w PLN. Koszt liczony po kursach NBP USD/PLN z dni transakcji (kolumna `FX PLN (auto)`), wartość i notowania po dzisiejszym kursie NBP — zysk w PLN zawiera więc efekt zmiany kursu. Transakcje wpisane od razu w PLN zostają bez zmian. Pod chipami widać użyty kurs i jego datę.
+- Wykres historii zostaje w USD (także w widoku PLN). Brakujący kurs przy transakcji → użyty najbliższy znany, z ostrzeżeniem w „Uwagach z arkusza”.
+- **Wycofanie:** moduł `web/js/pln.js` + haki oznaczone `[PLN-VIEW]` (index.html, app.js, main.js, i18n). Backend: `usdPln` w odpowiedzi (opcjonalne — bez niego użyty zostanie ostatni kurs z transakcji).
+- **Backend:** nowe pole `usdPln` (najświeższy kurs NBP). Zalecana aktualizacja `Code.gs`.
+- **Testy:** 7 nowych.
+
+
 ## [1.16.0] — 2026-12-22 (tylko frontend)
 - **Podsumowanie dywidend:** zwijana linia „Dywidendy (netto)” pod listą pozycji (widoczna tylko, gdy w arkuszu są wiersze DIVIDEND). Po rozwinięciu: suma netto w tym roku, w ostatnich 12 miesiącach i łącznie oraz rozbicie na spółki (liczba wypłat, ostatnia data). Podatek u źródła jest odjęty. Respektuje przełącznik Crypto.
 - **Wycofanie:** `web/js/dividends.js`, import w `main.js`, kontener `#div-section` w `index.html` i jedna linia w `app.js` (`[DIVIDENDS]`); silnik tylko zbiera zdarzenia (`dividendEvents`), co niczego nie psuje.

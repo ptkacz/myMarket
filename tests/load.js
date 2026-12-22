@@ -8,7 +8,7 @@ const WEB = fileURLToPath(new URL('../web/js/', import.meta.url));
 export function loadMM(lang = 'en') {
   const window = {};
   const context = vm.createContext({ window, document: { documentElement: {} }, Intl, Date, Math, console });
-  for (const f of ['i18n.js', 'format.js', 'engine.js', 'history.js', 'dividends.js']) {
+  for (const f of ['i18n.js', 'format.js', 'engine.js', 'pln.js', 'history.js', 'dividends.js']) {
     vm.runInContext(readFileSync(WEB + f, 'utf8'), context, { filename: f });
   }
   window.MM.i18n.setLang(lang);
