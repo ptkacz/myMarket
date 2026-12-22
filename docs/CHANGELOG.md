@@ -1,5 +1,9 @@
 # Changelog — myMarket
 
+## [1.19.2] — 2026-12-22 (tylko frontend)
+- **Pre/Post tylko poza sesją regularną:** w trakcie otwartej sesji chip „Pre/Post” znika, a wczorajszy kurs „post” nie jest już pokazywany (ani podmieniany jako cena). Po sesji i w pre-markecie działa jak dotąd; w pre-markecie pierwszeństwo ma dzisiejszy „pre” przed wczorajszym „post”.
+- **Testy:** 3 nowe.
+
 ## [1.19.1] — 2026-12-22 (poprawki wyglądu, tylko frontend)
 - **Dywidendy:** nagłówek i okrągła strzałka rozwijania w tym samym stylu co „Portfolio history”.
 - **Pull-to-refresh:** bez dodatkowego kółka na środku — po puszczeniu kręci się tylko strzałka ⟳ w nagłówku (jak przy przycisku odświeżania).

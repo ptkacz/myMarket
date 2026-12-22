@@ -478,3 +478,25 @@ describe('cena w walucie notowania', () => {
     expect(MM.engine.compute(p, {}).positions[0].native).toEqual({ cur: 'PLN', price: 80 });
   });
 });
+
+describe('pre/post tylko poza sesją regularną', () => {
+  const run = (state, extra = {}, opts = {}) => MM.engine.compute(payload({
+    transactions: [tx('2026-01-02', 'BUY', 'AAA', 1, 10)],
+    quotes: { AAA: quote(12, 11, { marketState: state, post: 13, postTime: 1, pre: 11.5, preTime: 2, ...extra }) }
+  }), opts);
+  it('w trakcie sesji (REGULAR) wczorajszy „post” jest ignorowany: brak chipa i cena nie podmieniana', () => {
+    const r = run('REGULAR', {}, { usePrePost: true });
+    expect(r.anyExtended).toBe(false);
+    expect(r.positions[0].extended).toBe(null);
+    expect(r.positions[0].price).toBeCloseTo(12);
+  });
+  it('po sesji (POST/CLOSED) post jest dostępny i można go użyć jako ceny', () => {
+    const r = run('POST', {}, { usePrePost: true });
+    expect(r.anyExtended).toBe(true);
+    expect(r.positions[0].price).toBeCloseTo(13);
+    expect(run('CLOSED').anyExtended).toBe(true);
+  });
+  it('w pre-markecie ważniejszy jest dzisiejszy pre niż wczorajszy post', () => {
+    expect(run('PRE').positions[0].extended).toMatchObject({ type: 'pre', price: 11.5 });
+  });
+});

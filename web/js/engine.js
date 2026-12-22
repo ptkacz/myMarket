@@ -76,6 +76,16 @@
     return out;
   }
 
+  /** Notowanie poza sesją regularną (pre/post). W trakcie sesji regularnej nie ma sensu (kurs „post” z wczoraj byłby mylący);
+   *  w pre-markecie ważniejszy jest dzisiejszy pre niż wczorajszy post. */
+  function extendedOf(q) {
+    if (!q || q.marketState === 'REGULAR') return null;
+    if (q.marketState === 'PRE' && MM.fmt.isNum(q.pre)) return { type: 'pre', price: q.pre, time: q.preTime };
+    if (MM.fmt.isNum(q.post)) return { type: 'post', price: q.post, time: q.postTime };
+    if (MM.fmt.isNum(q.pre)) return { type: 'pre', price: q.pre, time: q.preTime };
+    return null;
+  }
+
   function compute(payload, opts = {}) {
     const usePrePost = !!opts.usePrePost;
     const base = (payload.portfolio && payload.portfolio.baseCurrency) || 'USD';
@@ -351,9 +361,7 @@
         priceSource = q.source === 'googlefinance' ? 'delayed' : 'regular';
         priceTime = q.regularTime;
       }
-      let ext = null;
-      if (q && MM.fmt.isNum(q.post)) ext = { type: 'post', price: q.post, time: q.postTime };
-      else if (q && MM.fmt.isNum(q.pre)) ext = { type: 'pre', price: q.pre, time: q.preTime };
+      const ext = extendedOf(q);
       if (ext && MM.fmt.isNum(q.regular)) ext.changePct = (ext.price / q.regular - 1) * 100;
       if (usePrePost && ext) { price = ext.price; priceSource = ext.type; priceTime = ext.time; }
 
@@ -472,9 +480,7 @@
         price = q.regular;
         priceSource = q.source === 'googlefinance' ? 'delayed' : 'regular';
       }
-      let ext = null;
-      if (q && MM.fmt.isNum(q.post)) ext = { type: 'post', price: q.post, time: q.postTime };
-      else if (q && MM.fmt.isNum(q.pre)) ext = { type: 'pre', price: q.pre, time: q.preTime };
+      const ext = extendedOf(q);
       if (ext && MM.fmt.isNum(q.regular)) ext.changePct = (ext.price / q.regular - 1) * 100;
       if (usePrePost && ext) { price = ext.price; priceSource = ext.type; }
 
