@@ -1,5 +1,9 @@
 # Changelog — myMarket
 
+## [1.14.0] — 2026-12-22 (tylko frontend)
+- **Pull-to-refresh:** przeciągnięcie strony w dół na samej górze (próg ok. 90 px) odświeża dane tak jak przycisk ⟳ (ze świeżymi notowaniami). Działa tylko w aplikacji z ekranu głównego — w zwykłej Safari jest własny gest przeglądarki. Gest nie działa nad wysuwaną kartą, oknami i wykresem historii.
+- **Wycofanie:** plik `web/js/ptr.js` + import w `main.js` i jedna linia w `app.js` (`[PTR]`).
+
 ## [1.13.3] — 2026-12-22 (tylko frontend)
 - **Poprawka:** dotknięcie wycinka koła na telefonie zmienia teraz także wysuwaną kartę szczegółów (wcześniej zmieniało się tylko koło), a odkliknięcie nie wraca do poprzedniego zaznaczenia. Przyczyna: iPhone udaje „najechanie myszką” przy dotyku — koło reaguje na nie teraz tylko na urządzeniach z myszką (tak jak lista).
 

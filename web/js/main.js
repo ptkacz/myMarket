@@ -10,6 +10,7 @@ import './history.js';
 import './chart.js';
 import './ai-export.js';
 import './history-ui.js';
+import './ptr.js';         // [PTR]
 import './app.js';
 
 import { registerSW } from 'virtual:pwa-register';

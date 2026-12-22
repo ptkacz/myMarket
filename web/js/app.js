@@ -1397,6 +1397,7 @@
     applyStaticTranslations();
     bindEvents();
     MM.historyUi.init({ getState: () => state });
+    if (MM.ptr) MM.ptr.init(() => refresh({ fresh: true }));   // [PTR] pull-to-refresh (tylko aplikacja z ekranu głównego)
 
     // Wyczyść jednorazowy parametr ?r= po ręcznym przeładowaniu aplikacji
     if (location.search && new URLSearchParams(location.search).has('r')) {
