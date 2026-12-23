@@ -316,6 +316,35 @@ describe('typy transakcji: DIVIDEND i SPLIT', () => {
   });
 });
 
+describe('dywidenda jako łączna kwota (bez ilości)', () => {
+  const read = rows => {
+    const g = loadGas({ sheets: [new FakeSheet('Stocks', [['Trade Date', 'Settle Date', 'Type', 'Ticker', 'Quantity', 'Price', 'Currency', 'Fee', 'FX PLN (auto)', 'Note'], ...rows])] });
+    const warnings = [];
+    return { tx: g.fn.readTransactions_(g.ss, 'Stocks', 'STOCK', 'Europe/Warsaw', warnings), warnings };
+  };
+  it('pusta ilość (lub 0): Price = kwota brutto, Fee = podatek, także wpisany z minusem', () => {
+    const { tx, warnings } = read([
+      ['2025-06-01', '', 'DIVIDEND', 'AAA', '', 5, 'USD', 0.75, '', ''],
+      ['2025-06-02', '', 'DIVIDEND', 'AAA', 0, 5, 'USD', -0.75, '', '']
+    ]);
+    expect(warnings).toEqual([]);
+    tx.forEach(t => expect(t.quantity * t.price - t.fee).toBeCloseTo(4.25));
+  });
+  it('starszy zapis z ilością i dywidendą na akcję daje ten sam wynik', () => {
+    const { tx } = read([['2025-06-01', '', 'DIVIDEND', 'AAA', 10, 0.5, 'USD', 0.75, '', '']]);
+    expect(tx[0].quantity * tx[0].price - tx[0].fee).toBeCloseTo(4.25);
+  });
+  it('BUY i SELL nadal wymagają ilości, dywidenda z nieczytelną ilością też jest zgłaszana', () => {
+    const { tx, warnings } = read([
+      ['2025-06-01', '', 'BUY', 'AAA', '', 5, 'USD', 0, '', ''],
+      ['2025-06-01', '', 'SELL', 'AAA', '', 5, 'USD', 0, '', ''],
+      ['2025-06-01', '', 'DIVIDEND', 'AAA', 'abc', 5, 'USD', 0, '', '']
+    ]);
+    expect(tx).toEqual([]);
+    expect(warnings.map(w => w.params.fields)).toEqual(['Quantity', 'Quantity', 'Quantity']);
+  });
+});
+
 describe('getHistory_ (dzienne ceny do wykresu)', () => {
   const day = 20000;
   const histBody = { chart: { result: [{ timestamp: [day * 86400 + 50000, (day + 1) * 86400 + 50000, (day + 2) * 86400 + 50000],

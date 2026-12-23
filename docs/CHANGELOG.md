@@ -1,5 +1,12 @@
 # Changelog — myMarket
 
+## [1.20.0] — 2026-12-23 (backend + frontend)
+- **Prostsze dywidendy:** w wierszu DIVIDEND wpisujesz łączną kwotę brutto w Price i łączny podatek w Fee, a Quantity zostaje puste — tak jak pokazuje to makler. Podatek wpisany z minusem też jest poprawnie odejmowany.
+- **Zgodność wstecz:** wiersze z wypełnionym Quantity są liczone jak dotąd (ilość × dywidenda na akcję), niczego nie trzeba przepisywać.
+- **Arkusz:** zaktualizowane notatki przy nagłówkach i opis w zakładce startowej (po „1. Setup sheet”).
+- **Aplikacja:** historia transakcji pokazuje dywidendę jako łączną kwotę; dymek „i” opisuje nowy sposób wpisywania.
+- **Testy:** 3 nowe.
+
 ## [1.19.5] — 2026-12-22 (tylko frontend)
 - **Poprawka: chipy naprawdę się ukrywają.** Styl `.chip` nadpisywał klasę `hidden`, więc „Pre/Post” (w portfelu i na Watchliście) był widoczny zawsze, także w trakcie sesji — mimo poprawki logiki w 1.19.2. Dotyczyło to też pozostałych chipów: gotówki, BTC i PLN, gdy nie mają zastosowania.
 

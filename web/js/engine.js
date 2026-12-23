@@ -195,7 +195,8 @@
         return;
       }
       if (t.type === 'DIVIDEND') {
-        // Dywidenda: Quantity × Price (brutto) − Fee (podatek u źródła) = netto, wliczane do wyniku
+        // Dywidenda: Quantity × Price (brutto) − Fee (podatek u źródła) = netto, wliczane do wyniku.
+        // Wpis z samą kwotą łączną przychodzi z backendu jako quantity = 1.
         const target = c.qty > EPS ? c : p.cycles[p.cycles.length - 1];
         if (!target) {
           warnings.push({ level: 'warn', code: 'DIVIDEND_NO_POSITION', where: `${t.source} — row ${t.row}`, params: { ticker: t.ticker } });

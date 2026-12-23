@@ -5,7 +5,7 @@
   // Wersja pochodzi z package.json (Vite podstawia ją przy budowaniu).
   const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
   // Najstarsza wersja Code.gs, z którą aplikacja działa w pełni (starsza → komunikat „zaktualizuj skrypt”).
-  const RECOMMENDED_BACKEND = '1.19.0';
+  const RECOMMENDED_BACKEND = '1.20.0';
   const KEY_PREFS = 'mm.prefs';
   const AUTO_REFRESH_MS = 60_000;
 
@@ -858,7 +858,7 @@
       ${txHistoryHtml(p.txs, cur)}`;
   }
 
-  /** Lista transakcji (rozwijana): od najnowszej; dywidendy z podatkiem, splity jako współczynnik. */
+  /** Lista transakcji (rozwijana): od najnowszej; dywidendy jako łączna kwota brutto z podatkiem, splity jako współczynnik. */
   function txHistoryHtml(txs, cur) {
     if (!txs || !txs.length) return '';
     const f = F();
@@ -866,7 +866,7 @@
       const c = t.currency || cur;
       let what;
       if (t.type === 'SPLIT') what = `${f.esc(T('txSplit'))} ×${f.qty(t.quantity)}`;
-      else if (t.type === 'DIVIDEND') what = `${f.esc(T('txDividend'))} ${f.qty(t.quantity)} × ${f.price(t.price, c)}${t.fee > 0 ? ` <span class="text-slate-400">(${f.esc(T('lblDivTax'))} ${f.money(t.fee, c)})</span>` : ''}`;
+      else if (t.type === 'DIVIDEND') what = `${f.esc(T('txDividend'))} ${f.money(t.quantity * t.price, c)}${t.fee > 0 ? ` <span class="text-slate-400">(${f.esc(T('lblDivTax'))} ${f.money(t.fee, c)})</span>` : ''}`;
       else what = `<span class="${t.type === 'BUY' ? 'text-emerald-700' : 'text-rose-700'} font-semibold">${f.esc(T(t.type === 'BUY' ? 'txBuy' : 'txSell'))}</span> ${f.qty(t.quantity)} @ ${f.price(t.price, c)}`;
       return `<li class="py-1"><div class="flex justify-between gap-2"><span class="text-slate-400 tabular-nums shrink-0">${f.esc(t.tradeDate || '—')}</span><span class="tabular-nums text-right">${what}</span></div>${t.note ? `<div class="text-[10.5px] text-slate-400 text-right">${f.esc(t.note)}</div>` : ''}</li>`;
     }).join('');

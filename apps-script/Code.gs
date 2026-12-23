@@ -10,7 +10,7 @@
  */
 
 const API_VERSION = 1;
-const APP_VERSION = '1.19.0';
+const APP_VERSION = '1.20.0';
 
 const SHEETS = {
   START: 'Start',
@@ -445,8 +445,15 @@ function readTransactions_(ss, sheetName, assetClass, tz, warnings) {
   rows.forEach(function (r) {
     const ticker = String(r.ticker || '').trim().toUpperCase();
     const type = txType_(r.type);
-    const quantity = num_(r.quantity);
+    let quantity = num_(r.quantity);
     const price = num_(r.price);
+    let fee = num_(r.fee) || 0;
+    if (type === 'DIVIDEND') {
+      // Bez ilości: Price = łączna dywidenda brutto (jak na wyciągu z maklera), czyli 1 × kwota.
+      // Wiersze z ilością (starszy zapis) liczymy jak dotąd: Quantity × Price na akcję.
+      if (quantity === 0 || String(r.quantity === null || r.quantity === undefined ? '' : r.quantity).trim() === '') quantity = 1;
+      fee = Math.abs(fee);   // makler pokazuje podatek często z minusem
+    }
     const trade = parseDate_(r.tradeDate, tz);
     const settle = parseDate_(r.settleDate, tz);
     const missing = [];
@@ -475,7 +482,7 @@ function readTransactions_(ss, sheetName, assetClass, tz, warnings) {
       quantity: quantity,
       price: price === null ? 0 : price,
       currency: String(r.currency || '').trim().toUpperCase() || null,
-      fee: num_(r.fee) || 0,
+      fee: fee,
       feeBtc: num_(r.feeBtc) || 0,
       fxPln: num_(r.fxPln),
       note: r.note ? String(r.note) : ''
@@ -1520,10 +1527,10 @@ function formatTxSheet_(sh) {
 
   // Notatki przy nagłówkach (najechanie / stuknięcie w komórkę): jak wpisywać dywidendy i splity
   const note = function (field, text) { if (cols[field]) sh.getRange(1, cols[field]).setNote(text); };
-  note('type', 'BUY — purchase\nSELL — sale\nDIVIDEND — dividend received (see Quantity, Price, Fee)\nSPLIT — stock split (see Quantity)');
-  note('quantity', 'BUY / SELL: number of shares.\nDIVIDEND: number of shares you held on the payout date.\nSPLIT: split ratio — 10 for a 10:1 split, 0.5 for a 1:2 reverse split.');
-  note('price', 'BUY / SELL: price per share.\nDIVIDEND: gross dividend PER SHARE (before tax).\nSPLIT: leave empty.');
-  note('fee', 'BUY / SELL: broker fee.\nDIVIDEND: TOTAL tax withheld at source (e.g. 15% of the gross dividend).\nExample: 10 shares x 0.50 = 5.00 gross, tax 0.75 -> Fee = 0.75.');
+  note('type', 'BUY — purchase\nSELL — sale\nDIVIDEND — dividend received: total in Price, tax in Fee, Quantity empty\nSPLIT — stock split (see Quantity)');
+  note('quantity', 'BUY / SELL: number of shares.\nDIVIDEND: leave empty.\nSPLIT: split ratio — 10 for a 10:1 split, 0.5 for a 1:2 reverse split.');
+  note('price', 'BUY / SELL: price per share.\nDIVIDEND: TOTAL gross dividend (before tax), as shown by your broker.\n(If Quantity is filled in, Price means the dividend per share.)\nSPLIT: leave empty.');
+  note('fee', 'BUY / SELL: broker fee.\nDIVIDEND: TOTAL tax withheld at source, as shown by your broker.\nExample: dividend 5.00, tax 0.75 -> Price = 5.00, Fee = 0.75, Quantity empty.');
 
   if (cols.tradeDate) {
     colRange(cols.tradeDate).setNumberFormat('yyyy-mm-dd').setDataValidation(dateRule);
@@ -1711,7 +1718,7 @@ function setupStartSheet_(ss) {
     [''],
     ['TABS'],
     ['• Stocks — stock & ETF trades (BUY / SELL). One trade = one row.'],
-    ['   DIVIDEND: Quantity = shares held, Price = gross dividend per share, Fee = total tax withheld (e.g. 15%).'],
+    ['   DIVIDEND: Price = total gross dividend, Fee = total tax withheld, Quantity = leave empty (amounts as shown by your broker).'],
     ['   SPLIT: Quantity = ratio (10 for a 10:1 split, 0.5 for a 1:2 reverse split); Price can stay empty.'],
     ['• Crypto — crypto trades (e.g. BTC). Supports PLN/USD (auto NBP FX), fractional quantities, and optional Fee BTC.'],
     ['• Watchlist — watched tickers (dropdown from Instruments) with Buy ≤ / Sell ≥ price targets and notes.'],
