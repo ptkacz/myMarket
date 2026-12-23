@@ -111,12 +111,16 @@
     return out;
   }
 
+  let plot = null;   // skala i serie ostatnio narysowanego wykresu (do kropek pod palcem)
+
   function lineChart(pts, series, fmtY) {
+    plot = null;
     const all = series.flatMap(s => pts.map(p => s.get(p)).filter(v => v !== null && v !== undefined));
     if (!all.length) return '';
     const [min, max] = scale(all);
     const x = i => PL + (pts.length === 1 ? 0 : (i / (pts.length - 1)) * (W - PL - PR));
     const y = v => PT + (1 - (v - min) / (max - min)) * (H - PT - PB);
+    plot = { x, y, series };
     const grid = niceTicks(min, max, 4).map(v =>
       `<line x1="${PL}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}" stroke="#e2e8f0" stroke-width="1"/>` +
       `<text x="${PL - 6}" y="${y(v) + 3.5}" text-anchor="end" font-size="10" fill="#94a3b8">${fmtY(v)}</text>`).join('');
@@ -136,7 +140,7 @@
       return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.w || 2}" ${s.dash ? 'stroke-dasharray="5 4"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
     }).join('');
     return `<svg id="h-svg" viewBox="0 0 ${W} ${H}" class="w-full h-auto touch-none select-none" role="img" aria-label="${MM.fmt.esc(T('histTitle'))}">
-      ${grid}${zero}${xl}${paths}<g id="h-cross" class="hidden"><line y1="${PT}" y2="${H - PB}" stroke="#64748b" stroke-width="1"/></g></svg>`;
+      ${grid}${zero}${xl}${paths}<g id="h-cross" class="hidden"><line y1="${PT}" y2="${H - PB}" stroke="#64748b" stroke-width="1"/>${series.map(s => `<circle r="6" fill="${s.color}" stroke="#fff" stroke-width="2"/>`).join('')}</g></svg>`;
   }
 
   function barChart(bars, fmtY) {
@@ -247,7 +251,7 @@
         <span class="text-slate-400 tabular-nums">${first.date} → ${last.date}</span></div>
       <div class="relative" id="h-wrap">
         ${chart}
-        <div id="h-tip" class="hidden absolute top-0 pointer-events-none bg-slate-900/95 text-white rounded-xl px-2.5 py-1.5 text-[11px] tabular-nums shadow-lg"></div>
+        <div id="h-tip" class="hidden absolute left-0 bottom-full z-10 w-max max-w-full pointer-events-none bg-slate-900 text-white rounded-xl px-3 py-1.5 text-xs leading-snug tabular-nums shadow-lg"></div>
       </div>
       <div class="mt-3 flex flex-wrap gap-2">
         <button type="button" data-h="bars:month" class="chip" aria-pressed="${ui.bars === 'month'}"><span class="chip-ico" aria-hidden="true">▮</span>${f.esc(T('histMonthly'))}</button>
@@ -261,7 +265,7 @@
 
   function bindCrosshair(pts, cur) {
     const svg = document.getElementById('h-svg');
-    if (!svg) return;
+    if (!svg || !plot) return;
     const f = MM.fmt;
     const tip = document.getElementById('h-tip');
     const cross = document.getElementById('h-cross');
@@ -271,16 +275,22 @@
       const px = ((e.clientX - r.left) / r.width) * W;
       const i = Math.max(0, Math.min(pts.length - 1, Math.round(((px - PL) / (W - PL - PR)) * (pts.length - 1))));
       const p = pts[i];
-      const cx = PL + (pts.length === 1 ? 0 : (i / (pts.length - 1)) * (W - PL - PR));
+      const cx = plot.x(i);
       cross.classList.remove('hidden');
       cross.firstElementChild.setAttribute('x1', cx); cross.firstElementChild.setAttribute('x2', cx);
+      cross.querySelectorAll('circle').forEach((c, k) => {
+        const v = plot.series[k].get(p);
+        const has = v !== null && v !== undefined;
+        c.style.display = has ? '' : 'none';
+        if (has) { c.setAttribute('cx', cx); c.setAttribute('cy', plot.y(v)); }
+      });
       tip.innerHTML = ui.mode === 'val'
-        ? `${p.date}<br>${f.money(p.value, cur)}<br><span class="text-slate-400">${f.esc(T('histCost'))} ${f.money(p.cost, cur)}</span>`
-        : `${p.date}<br>${f.signedPct(p.pct)}${p.spyPct !== null ? `<br><span class="text-amber-300">S&amp;P ${f.signedPct(p.spyPct)}</span>` : ''}`;
+        ? `<span class="text-slate-400">${f.shortDate(p.date)}</span><br><strong class="mr-1.5">${f.money(p.value, cur)}</strong> <span class="text-slate-400 whitespace-nowrap">${f.esc(T('histCost'))} ${f.money(p.cost, cur)}</span>`
+        : `<span class="text-slate-400">${f.shortDate(p.date)}</span><br><strong>${f.signedPct(p.pct)}</strong>${p.spyPct !== null ? ` <span class="text-amber-300 ml-1.5">S&amp;P ${f.signedPct(p.spyPct)}</span>` : ''}`;
       tip.classList.remove('hidden');
-      const wr = wrap.getBoundingClientRect();
-      const left = (cx / W) * r.width;
-      tip.style.left = Math.min(Math.max(0, left + 8), wr.width - 110) + 'px';
+      // Dymek stoi NAD wykresem (palec i dymek nie zasłaniają linii), wyśrodkowany nad kreską i dosunięty do krawędzi
+      const left = (cx / W) * r.width - tip.offsetWidth / 2;
+      tip.style.left = Math.max(0, Math.min(left, wrap.clientWidth - tip.offsetWidth)) + 'px';
     };
     svg.addEventListener('pointermove', move);
     svg.addEventListener('pointerdown', move);
