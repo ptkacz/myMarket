@@ -10,7 +10,7 @@
  */
 
 const API_VERSION = 1;
-const APP_VERSION = '1.20.0';
+const APP_VERSION = '1.20.1';
 
 const SHEETS = {
   START: 'Start',
@@ -794,7 +794,8 @@ function parseYahooChart_(r) {
       ? Utilities.formatDate(new Date(m.regularMarketTime * 1000), isCrypto ? 'UTC' : (m.exchangeTimezoneName || 'America/New_York'), 'yyyy-MM-dd')
       : null,
     dailyFrom: null,
-    previousClose: round_(first_(m.chartPreviousClose, m.previousClose), 6),
+    // previousClose = poprzednia sesja. chartPreviousClose to zamknięcie sprzed POCZĄTKU wykresu (przy range=2d o sesję za stare) — tylko zapas.
+    previousClose: round_(first_(m.previousClose, m.chartPreviousClose), 6),
     change24h: false,
     pre: null, preTime: null,
     post: null, postTime: null,

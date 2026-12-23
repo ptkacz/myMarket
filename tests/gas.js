@@ -89,7 +89,7 @@ export function loadGas(opts = {}) {
 }
 
 // --- Pomocnicze generatory odpowiedzi Yahoo --------------------------------------------------------
-export function yahooChart({ symbol, price, prev, crypto = false, now, closes = null, periods = null, regularTime = null, tz = 'America/New_York', extra = {} }) {
+export function yahooChart({ symbol, price, prev, chartPrev = prev * 0.9, crypto = false, now, closes = null, periods = null, regularTime = null, tz = 'America/New_York', extra = {} }) {
   const regTime = regularTime || now - 600;
   const ts = [], cl = [];
   if (closes) closes.forEach(([t, c]) => { ts.push(t); cl.push(c); });
@@ -99,7 +99,9 @@ export function yahooChart({ symbol, price, prev, crypto = false, now, closes = 
       chart: {
         result: [{
           meta: {
-            symbol, regularMarketPrice: price, regularMarketTime: regTime, chartPreviousClose: prev,
+            symbol, regularMarketPrice: price, regularMarketTime: regTime, previousClose: prev,
+            // jak w prawdziwej odpowiedzi range=2d: zamknięcie sprzed początku wykresu, czyli o sesję starsze niż previousClose
+            chartPreviousClose: chartPrev,
             instrumentType: crypto ? 'CRYPTOCURRENCY' : 'EQUITY', exchangeTimezoneName: tz, gmtoffset: -18000,
             currentTradingPeriod: periods ? { pre: { start: periods[0], end: periods[1] }, regular: { start: periods[1], end: periods[2] }, post: { start: periods[2], end: periods[3] } } : undefined,
             ...extra

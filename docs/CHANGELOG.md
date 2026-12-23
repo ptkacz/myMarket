@@ -1,5 +1,9 @@
 # Changelog — myMarket
 
+## [1.20.1] — 2026-12-23 (backend; wymaga nowego Code.gs)
+- **Poprawka „Dziś” dla akcji:** od wersji 1.9.0 zmiana dzienna w trakcie sesji i po niej liczyła się od zamknięcia sprzed dwóch sesji (pole `chartPreviousClose` przy zapytaniu o 2 dni). Teraz liczy się od poprzedniej sesji (`previousClose`). Dotyczyło portfela i Watchlisty; wartość portfela, wyniki, historia i BTC (24 h) były poprawne.
+- **Testy:** 4 nowe; atrapa odpowiedzi Yahoo ma teraz różne wartości obu pól.
+
 ## [1.20.0] — 2026-12-23 (backend + frontend)
 - **Prostsze dywidendy:** w wierszu DIVIDEND wpisujesz łączną kwotę brutto w Price i łączny podatek w Fee, a Quantity zostaje puste — tak jak pokazuje to makler. Podatek wpisany z minusem też jest poprawnie odejmowany.
 - **Zgodność wstecz:** wiersze z wypełnionym Quantity są liczone jak dotąd (ilość × dywidenda na akcję), niczego nie trzeba przepisywać.

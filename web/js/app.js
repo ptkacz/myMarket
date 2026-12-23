@@ -5,7 +5,7 @@
   // Wersja pochodzi z package.json (Vite podstawia ją przy budowaniu).
   const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
   // Najstarsza wersja Code.gs, z którą aplikacja działa w pełni (starsza → komunikat „zaktualizuj skrypt”).
-  const RECOMMENDED_BACKEND = '1.20.0';
+  const RECOMMENDED_BACKEND = '1.20.1';
   const KEY_PREFS = 'mm.prefs';
   const AUTO_REFRESH_MS = 60_000;
 

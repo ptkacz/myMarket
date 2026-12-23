@@ -141,6 +141,31 @@ describe('kursy z Yahoo (parseYahooChart_)', () => {
   });
 });
 
+describe('zmiana dzienna: właściwe poprzednie zamknięcie', () => {
+  // Prawdziwy przypadek META z 22.12.2026: pt 712,46 · pn 722,49 · wt 732,04 (range=2d → chartPreviousClose = piątek)
+  const META = { symbol: 'META', price: 732.04, prev: 722.49, chartPrev: 712.46, now: NOW };
+  const parse = o => loadGas({ now: NOW }).fn.parseYahooChart_(yahooChart(o).body.chart.result[0]);
+
+  it('akcje: poprzednia sesja (previousClose), a nie zamknięcie sprzed początku wykresu', () => {
+    const q = parse(META);
+    expect(q.previousClose).toBe(722.49);
+    expect((q.regular / q.previousClose - 1) * 100).toBeCloseTo(1.32, 2);
+  });
+  it('akcje: bez pola previousClose używany jest zapas chartPreviousClose', () => {
+    expect(parse({ ...META, extra: { previousClose: undefined } }).previousClose).toBe(712.46);
+  });
+  it('krypto: cena sprzed 24 h niezależnie od obu pól zamknięcia', () => {
+    const q = parse({ symbol: 'BTC-USD', price: 47000, prev: 1, chartPrev: 2, crypto: true, now: NOW, closes: [[NOW - 86400, 45000], [NOW - 600, 46900]] });
+    expect(q.previousClose).toBe(45000);
+    expect(q.change24h).toBe(true);
+  });
+  it('zapytanie o akcje i krypto nadal obejmuje 2 dni (potrzebne do 24 h)', () => {
+    const g = loadGas({ now: NOW, fetch: () => yahooChart({ symbol: 'BTC-USD', price: 1, prev: 1, crypto: true, now: NOW }) });
+    g.fn.fetchYahoo_(['BTC-USD']);
+    expect(g.state.fetchLog[0]).toContain('range=2d');
+  });
+});
+
 describe('daty wyników (earnings)', () => {
   const okSession = url => {
     if (url.includes('fc.yahoo.com')) return { code: 200, body: '', headers: { 'Set-Cookie': 'A3=abc; Path=/' } };
